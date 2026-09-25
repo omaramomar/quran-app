@@ -6,7 +6,11 @@ Package.resolved
 # Xcode / generated project (XcodeGen regenerates this in CI)
 *.xcodeproj
 *.xcworkspace
+App/Info.plist
 DerivedData/
+build/
+Payload/
+*.ipa
 xcuserdata/
 *.xcuserstate
 

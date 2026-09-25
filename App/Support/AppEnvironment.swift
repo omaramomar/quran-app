@@ -1,0 +1,264 @@
+import Combine
+import Foundation
+import QuranCore
+import UIKit
+
+/// The object graph for the app, built once at launch.
+///
+/// It is the only place that knows how a *user action* becomes *playback*:
+/// resolving the audio source, re-queueing a download whose file has vanished,
+/// starting the engine, and recording where to resume. Screens talk to this
+/// and to the objects it owns; they never assemble that behaviour themselves.
+@MainActor
+final class AppEnvironment: ObservableObject {
+
+    // MARK: - Navigation
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case home, reciters, settings
+        var id: String { rawValue }
+    }
+
+    /// Now Playing is a full-screen cover (spec §4: it takes the whole screen).
+    enum Cover: Identifiable {
+        case nowPlaying
+        var id: String { "nowPlaying" }
+    }
+
+    @Published var tab: Tab = .home
+    @Published var cover: Cover?
+
+    // MARK: - Object graph
+
+    let loader: QuranBundleLoader
+    let downloadStore: DownloadStore
+    let engine: PlaybackEngine
+    let downloads: DownloadManager
+    let history: HistoryRecorder
+    let source: AudioSource
+
+    @Published private(set) var settings: Settings
+
+    private let settingsURL: URL
+    private var backgroundObserver: NSObjectProtocol?
+    private var cancellables = Set<AnyCancellable>()
+
+    /// Fails only when the bundled dataset cannot be read, which the CI build
+    /// refuses to package. `QuranPlayerApp` turns the failure into a readable
+    /// error screen rather than a half-built shell of tabs.
+    init() throws {
+        let loader = try QuranBundleLoader(bundle: .main)
+        let settingsURL = Storage.settingsURL
+        let downloadStore = DownloadStore()
+        let engine = PlaybackEngine(loader: loader, downloads: downloadStore)
+        let downloads = DownloadManager(loader: loader, store: downloadStore)
+        let history = HistoryRecorder(engine: engine)
+        let source = AudioSource(loader: loader)
+
+        let sanitized = SettingsStore.sanitized(
+            SettingsStore.load(from: settingsURL),
+            reciterIDs: loader.reciters.map(\.id),
+            chapterIDs: loader.chapterIDs
+        )
+
+        self.loader = loader
+        self.settingsURL = settingsURL
+        self.downloadStore = downloadStore
+        self.engine = engine
+        self.downloads = downloads
+        self.history = history
+        self.source = source
+        self.settings = sanitized
+
+        engine.setRate(sanitized.rate)
+        engine.setRepeatMode(sanitized.repeatMode)
+        // `SettingsStore.sanitized` has already dropped any deadline that
+        // passed while the app was closed, so a non-nil deadline here is one
+        // that is genuinely still pending and has to be re-armed (spec §3.4:
+        // the sleep timer survives a relaunch).
+        if let deadline = sanitized.sleepDeadline {
+            let minutes = max(1, Int((deadline.timeIntervalSinceNow / 60).rounded(.up)))
+            engine.startSleep(minutes: minutes)
+        }
+
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.persistResumePosition() }
+        }
+
+        // Every screen observes *this* object, not the three it owns.
+        // `ObservableObject` does not nest: a change inside `engine` never
+        // reaches a view observing `env`, so the mini-player reading
+        // `engine.isPlaying` would sit still forever. Forwarding here means no
+        // screen has to hold a second `@ObservedObject` and no view can
+        // accidentally subscribe to the wrong one.
+        forward(engine)
+        forward(downloads)
+        forward(history)
+    }
+
+    /// Relay another observable's invalidation onto this object's.
+    ///
+    /// The sink closure is not main-actor isolated while `self` is, so the
+    /// send hops to the main actor explicitly rather than relying on the
+    /// publisher's delivery queue happening to match the isolation domain.
+    private func forward<O: ObservableObject>(_ observable: O)
+        where O.ObjectWillChangePublisher == ObservableObjectPublisher {
+        observable.objectWillChange
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.objectWillChange.send() }
+            }
+            .store(in: &cancellables)
+    }
+
+    // MARK: - Settings
+
+    /// The only way screens may change settings: mutation is sanitised,
+    /// persisted, and pushed to the engine in one place so a rate can never be
+    /// live but forgotten on disk.
+    func update(_ mutate: (inout Settings) -> Void) {
+        var next = settings
+        mutate(&next)
+        settings = SettingsStore.sanitized(next,
+                                           reciterIDs: loader.reciters.map(\.id),
+                                           chapterIDs: loader.chapterIDs)
+        engine.setRate(settings.rate)
+        engine.setRepeatMode(settings.repeatMode)
+        saveSettings()
+    }
+
+    private func saveSettings() {
+        try? SettingsStore.save(settings, to: settingsURL)
+    }
+
+    func toggleFavorite(reciter id: Int) {
+        update { settings in
+            if settings.favoriteReciterIDs.contains(id) {
+                settings.favoriteReciterIDs.removeAll { $0 == id }
+            } else {
+                settings.favoriteReciterIDs.append(id)
+            }
+        }
+    }
+
+    func isFavorite(reciter id: Int) -> Bool {
+        settings.favoriteReciterIDs.contains(id)
+    }
+
+    // MARK: - Playback
+
+    /// Starts a surah for a reciter. This — not the engine — is the entry point
+    /// every screen uses, because it is where a missing download is noticed
+    /// and where the resume point is rewritten.
+    func play(chapter: Int, reciter: Int? = nil, atMs: Int = 0) {
+        let reciterID = reciter ?? settings.reciterID
+        let resolved = source.resolve(reciter: reciterID,
+                                      chapter: chapter,
+                                      manifest: downloadStore.manifest)
+
+        // Spec §10: the manifest still says "downloaded" but the file is gone
+        // or corrupt. The user already asked for this file, so re-queue it —
+        // falling back to streaming is what happens *now*, and the download
+        // happens again in the background rather than never.
+        if case .stream = resolved,
+           downloadStore.manifest.bytes(reciter: reciterID, chapter: chapter) != nil {
+            // `AudioSource` has just deleted a file the manifest still claims.
+            // `enqueue` refuses anything already marked downloaded, and the
+            // manager caches that state from the manifest, so the stale record
+            // must go first or this re-queue is a silent no-op.
+            downloads.remove(reciter: reciterID, chapter: chapter)
+            downloads.enqueue(reciter: reciterID, chapter: chapter)
+        }
+
+        engine.play(reciter: reciterID, chapter: chapter, resolved: resolved, atMs: atMs)
+
+        // The engine reports an unavailable chapter itself. Nothing else may
+        // change: switching the active reciter and rewriting the resume point
+        // for a surah that never started would leave settings describing an
+        // event that did not happen.
+        if case .unavailable = resolved { return }
+
+        update { settings in
+            settings.reciterID = reciterID
+            settings.resumeChapter = chapter
+            settings.resumeMs = 0
+        }
+    }
+
+    /// Restores the last listening position (spec §3.6, `resumeChapter`).
+    func resumeLastPosition() {
+        play(chapter: settings.resumeChapter,
+             reciter: settings.reciterID,
+             atMs: settings.resumeMs)
+    }
+
+    // MARK: - Sleep timer (spec §3.4, Home's "Timed Listening")
+
+    /// The engine owns the countdown; settings own the *fact* that one was
+    /// armed, which is the half that survives a relaunch. Writing the wall-clock
+    /// deadline rather than the remaining minutes is what lets a fresh launch
+    /// resume the same instant instead of restarting the full duration.
+    func startSleep(minutes: Int) {
+        guard minutes > 0 else { return }
+        engine.startSleep(minutes: minutes)
+        update {
+            $0.sleepMinutes = minutes
+            $0.sleepDeadline = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        }
+    }
+
+    /// "Until time" is expressed as a duration so it reuses the one countdown
+    /// path instead of teaching the engine a second way to count down.
+    ///
+    /// A clock time earlier than now means *tomorrow* — the picker can only
+    /// choose hours and minutes, and "stop at 07:00" said at 23:00 is an
+    /// instruction for the morning, not an error.
+    func startSleep(until deadline: Date) {
+        var deadline = deadline
+        if deadline.timeIntervalSinceNow <= 0 {
+            guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: deadline)
+            else { return }
+            deadline = tomorrow
+        }
+        let seconds = deadline.timeIntervalSinceNow
+        guard seconds > 0 else { return }
+        startSleep(minutes: max(1, Int((seconds / 60).rounded(.up))))
+    }
+
+    /// The repeat gesture goes through settings rather than straight to the
+    /// engine: `update` pushes `settings.repeatMode` back into the engine on
+    /// every write, so an engine-only toggle would be reverted by the very
+    /// next settings change — changing the speed, or arming the sleep timer,
+    /// would silently switch repeat off — and it could never outlive a
+    /// relaunch.
+    func toggleRepeat() {
+        update { $0.repeatMode = $0.repeatMode == .off ? .chapter : .off }
+    }
+
+    func cancelSleep() {
+        engine.cancelSleep()
+        update {
+            $0.sleepMinutes = nil
+            $0.sleepDeadline = nil
+        }
+    }
+
+    func openNowPlaying() {
+        cover = .nowPlaying
+    }
+
+    // MARK: - Private
+
+    /// Captured on backgrounding rather than written on every tick: the
+    /// position at suspension *is* the resume point, and writing four times a
+    /// second would put a file write on the audio thread's heels.
+    private func persistResumePosition() {
+        guard let chapter = engine.chapter else { return }
+        update { settings in
+            settings.resumeChapter = chapter
+            settings.resumeMs = engine.positionMs
+        }
+    }
+}

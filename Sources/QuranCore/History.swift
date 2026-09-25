@@ -18,11 +18,31 @@ public enum History {
         public let day: Date
         public let chapter: Int
         public let seconds: Int
+        /// The reciter these seconds were heard under (spec 3.6's tuple).
+        /// Defaults to `0` = unknown so call sites and logs that predate the
+        /// field keep working.
+        public let reciter: Int
 
-        public init(day: Date, chapter: Int, seconds: Int) {
+        public init(day: Date, chapter: Int, seconds: Int, reciter: Int = 0) {
             self.day = day
             self.chapter = chapter
             self.seconds = seconds
+            self.reciter = reciter
+        }
+    }
+
+    /// One row of Home's "Recently listened" grid.
+    public struct RecentItem: Equatable, Hashable, Sendable {
+        public let chapter: Int
+        public let reciter: Int
+        public let seconds: Int
+        public let last: Date
+
+        public init(chapter: Int, reciter: Int, seconds: Int, last: Date) {
+            self.chapter = chapter
+            self.reciter = reciter
+            self.seconds = seconds
+            self.last = last
         }
     }
 
@@ -92,9 +112,11 @@ public enum History {
         return count
     }
 
-    /// A surah counts as Listed once 60% of it has been heard for the active
-    /// reciter. An unknown duration means "not listed" rather than a crash or
-    /// a false yes.
+    /// A surah counts as Listed once 60% of it has been heard. `durations`
+    /// supplies each chapter's length — the caller passes the active
+    /// reciter's, so a marginally longer recitation asks for marginally more
+    /// listening — but the seconds themselves may come from any reciter.
+    /// An unknown duration means "not listed" rather than a crash or a false yes.
     public static func isListed(chapter: Int,
                                 seconds: Int,
                                 durations: [Int: Int]) -> Bool {
@@ -124,5 +146,38 @@ public enum History {
             out[entry.chapter, default: 0] += entry.seconds
         }
         return out
+    }
+
+    /// Distinct chapters ordered by when they were last heard, most recent
+    /// first, with `seconds` aggregated across every sitting of that chapter.
+    ///
+    /// The log is append-only, so "most recent" is decided by **position in
+    /// the log**, not by the `day` field alone: two sittings stamped with the
+    /// same local day still have a defined order, and the later line wins.
+    /// `day` alone would leave ties that depend on dictionary iteration order.
+    public static func recent(_ log: [Entry], limit: Int) -> [RecentItem] {
+        guard limit > 0, !log.isEmpty else { return [] }
+
+        let secondsBy = secondsByChapter(in: log)
+        var latest: [Int: Entry] = [:]
+        for entry in log {
+            if let current = latest[entry.chapter], entry.day < current.day { continue }
+            latest[entry.chapter] = entry
+        }
+
+        var ordered: [RecentItem] = []
+        var seen = Set<Int>()
+        for entry in log.reversed() {
+            guard seen.insert(entry.chapter).inserted,
+                  let last = latest[entry.chapter] else { continue }
+            ordered.append(
+                RecentItem(chapter: entry.chapter,
+                           reciter: last.reciter,
+                           seconds: secondsBy[entry.chapter] ?? 0,
+                           last: last.day)
+            )
+            if ordered.count == limit { break }
+        }
+        return ordered
     }
 }

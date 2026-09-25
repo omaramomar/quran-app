@@ -1,0 +1,418 @@
+import SwiftUI
+import UIKit
+
+// Every shared building block in the app. Screens compose these; they do not
+// re-implement a card, a pill or a control circle, which is how the six
+// screens stay one design.
+
+// MARK: - Glass card (spec §5.3)
+
+/// Frosted glass card: 16pt radius, 16pt padding, dark warm tint over a blur.
+struct GlassCard<Content: View>: View {
+    var padding: CGFloat = Theme.cardPadding
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(padding)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(Theme.bgCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+}
+
+// MARK: - Inner pill button (spec §5.3)
+
+/// Full width of its card, pill radius, translucent white. The face of a
+/// pill row, with no behaviour of its own — so both a `Button` and a
+/// `NavigationLink` can wear it.
+///
+/// Keeping the face separate from the behaviour is not decoration: wrapping a
+/// `Button` inside a `NavigationLink` makes the tap target depend on which
+/// view happens to win hit-testing, which is not a behaviour to ship.
+struct PillLabel: View {
+    let title: String
+    var systemImage: String?
+    var trailingText: String?
+
+    var body: some View {
+        HStack(spacing: Theme.spacingSm) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 14, weight: .medium))
+            }
+            Text(title)
+                .font(Theme.cardTitle)
+            Spacer(minLength: Theme.spacingSm)
+            if let trailingText {
+                Text(trailingText)
+                    .font(Theme.surahMeta)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            if systemImage != nil || trailingText != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .foregroundStyle(Theme.textPrimary)
+        .padding(.horizontal, Theme.pillInset)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(
+            Capsule(style: .continuous).fill(Theme.pillBackground)
+        )
+        .contentShape(Capsule(style: .continuous))
+    }
+}
+
+// MARK: - Duration chip (spec §4, Home's Timed Listening picker)
+
+/// A compact selection chip for the Timed Listening durations.
+///
+/// Deliberately not a pill row: that one is full-width with a chevron,
+/// built for navigation. This is a self-sizing selection control that inverts
+/// to the accent — still only `bg.primary` and `accent`, no fourth colour.
+struct ChipButton: View {
+    let title: String
+    var isSelected = false
+    var systemImage: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.spacingXs) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .medium))
+                }
+                Text(title)
+                    .font(Theme.cardTitle)
+            }
+            .foregroundStyle(isSelected ? Theme.bgPrimary : Theme.textPrimary)
+            // 44, not 40: this is a tap target, and Apple's floor does not
+            // relax because the chip sits in a three-column grid.
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isSelected ? Theme.accent : Theme.pillBackground)
+            )
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : AccessibilityTraits())
+    }
+}
+
+// MARK: - Control circles (spec §5.3)
+
+/// A circular transport control. The centre play button is the only one that
+/// passes `diameter: Theme.playDiameter`.
+struct CircleControl: View {
+    let systemImage: String
+    var diameter: CGFloat = Theme.controlDiameter
+    var emphasized: Bool = false
+    /// On/off controls (repeat) invert rather than gain a second colour: the
+    /// glyph becomes `bg.primary` on a filled `accent` disc. Still only the
+    /// two colours from spec §5.1.
+    var active: Bool = false
+    var label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: diameter * 0.4, weight: emphasized ? .semibold : .regular))
+                .foregroundStyle(active ? Theme.bgPrimary : Theme.accent)
+                .frame(width: diameter, height: diameter)
+                .background(Circle().fill(active ? Theme.accent : Theme.iconBackground))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableCircleStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : AccessibilityTraits())
+    }
+}
+
+/// Subtle press feedback: scale down rather than flash, so the black screen
+/// does not strobe.
+struct PressableCircleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Dual-weight scrubber (spec §5.3, §6)
+
+/// Elapsed portion is 4pt pure white, remaining is 2pt translucent grey, and
+/// the thumb is a 14pt white circle. Dragging anywhere on the track seeks; the
+/// whole control is exposed to VoiceOver as an adjustable slider.
+struct DualWeightScrubber: View {
+    /// 0…1
+    let progress: Double
+    /// Called continuously while dragging, with 0…1.
+    let onScrub: (Double) -> Void
+    /// Called once when the drag ends.
+    let onCommit: (Double) -> Void
+
+    @State private var isDragging = false
+    @State private var dragProgress: Double = 0
+
+    private var shown: Double { isDragging ? dragProgress : progress }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let clamped = min(max(shown, 0), 1)
+            let x = CGFloat(clamped) * width
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.trackRemaining)
+                    .frame(height: Theme.scrubberRemaining)
+
+                Capsule()
+                    .fill(Theme.accent)
+                    .frame(width: max(x, Theme.scrubberThumb / 2), height: Theme.scrubberElapsed)
+
+                Circle()
+                    .fill(Theme.accent)
+                    .frame(width: Theme.scrubberThumb, height: Theme.scrubberThumb)
+                    .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+                    .offset(x: min(max(x - Theme.scrubberThumb / 2, 0),
+                                   width - Theme.scrubberThumb))
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        isDragging = true
+                        let value01 = width > 0 ? value.location.x / width : 0
+                        dragProgress = min(max(value01, 0), 1)
+                        onScrub(dragProgress)
+                    }
+                    .onEnded { value in
+                        let value01 = width > 0 ? value.location.x / width : 0
+                        let final = min(max(value01, 0), 1)
+                        isDragging = false
+                        onCommit(final)
+                    }
+            )
+        }
+        .frame(height: max(Theme.scrubberThumb, Theme.scrubberElapsed) + 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Playback position")
+        .accessibilityValue(Text("\(Int(shown * 100)) percent"))
+        .accessibilityAdjustableAction { direction in
+            let step = 0.05
+            switch direction {
+            case .increment:
+                let next = min(progress + step, 1)
+                onScrub(next); onCommit(next)
+            case .decrement:
+                let next = max(progress - step, 0)
+                onScrub(next); onCommit(next)
+            @unknown default:
+                break
+            }
+        }
+    }
+}
+
+// MARK: - Hero image (spec §5.4)
+
+/// The Now Playing hero and the reciter thumbnails.
+///
+/// A bundled `reciters/{id}.jpg` is used when present; otherwise a dark
+/// gradient derived from the reciter id plus an eight-point geometric motif.
+/// `NowPlayingHero` lays the vignette over this either way, so dropping real
+/// photographs in later changes no layout — this is the shipping design, not
+/// a placeholder.
+struct HeroImage: View {
+    let reciterID: Int
+
+    /// Dark, earthy, low-saturation pairs. Deliberately no purple and no
+    /// blue-purple gradient (spec §5.1); these read as "brown, moss, coffee,
+    /// clay" against true black rather than as a brand colour.
+    private static let pairs: [(top: Color, bottom: Color)] = [
+        (Color(red: 0.11, green: 0.10, blue: 0.09), Color(red: 0.18, green: 0.14, blue: 0.11)),
+        (Color(red: 0.09, green: 0.10, blue: 0.09), Color(red: 0.15, green: 0.19, blue: 0.12)),
+        (Color(red: 0.10, green: 0.08, blue: 0.07), Color(red: 0.20, green: 0.14, blue: 0.10)),
+        (Color(red: 0.09, green: 0.08, blue: 0.06), Color(red: 0.17, green: 0.17, blue: 0.11)),
+        (Color(red: 0.11, green: 0.08, blue: 0.07), Color(red: 0.23, green: 0.13, blue: 0.09)),
+        (Color(red: 0.08, green: 0.09, blue: 0.09), Color(red: 0.14, green: 0.15, blue: 0.13)),
+    ]
+
+    private var pair: (top: Color, bottom: Color) {
+        let index = abs(reciterID) % Self.pairs.count
+        return Self.pairs[index]
+    }
+
+    var body: some View {
+        if let photo {
+            photo
+                .resizable()
+                .scaledToFill()
+        } else {
+            LinearGradient(
+                colors: [pair.top, pair.bottom],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .overlay(motif)
+        }
+    }
+
+    /// `reciters/{id}.jpg` from the bundle, if one has been supplied
+    /// (spec §5.4). None ship today, which is exactly why the gradient above
+    /// has to be a design rather than a placeholder.
+    private var photo: UIImage? {
+        guard let path = Bundle.main.path(forResource: "\(reciterID)",
+                                          ofType: "jpg",
+                                          inDirectory: "reciters"),
+              let image = UIImage(contentsOfFile: path)
+        else { return nil }
+        return image
+    }
+
+    /// Two overlapping squares rotated 44° apart — an eight-point star, the
+    /// geometric motif of the reference artwork, drawn rather than imported.
+    private var motif: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height) * 0.62
+            let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            ZStack {
+                ForEach(0..<2, id: \.self) { turn in
+                    Rectangle()
+                        .strokeBorder(Theme.pillBackground, lineWidth: 1)
+                        .frame(width: side, height: side)
+                        .rotationEffect(.degrees(turn == 0 ? 0 : 45))
+                }
+                Circle()
+                    .strokeBorder(Theme.hairline, lineWidth: 1)
+                    .frame(width: side * 1.35, height: side * 1.35)
+            }
+            .position(center)
+        }
+    }
+}
+
+/// The hero used at full size in Now Playing.
+///
+/// The vignette is a literal reading of spec §5.1's `hero.vignette`
+/// `#000000 → #241A12` across the bottom half: the photo darkens to true
+/// black, then warms into `#241A12` at the bottom edge. That final brown is
+/// the whole point of the token — it is why the glass cards read as *tinted*
+/// rather than grey (spec §5.1, §6). Landing on black would make them grey.
+struct NowPlayingHero: View {
+    let reciterID: Int
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            HeroImage(reciterID: reciterID)
+
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .clear, location: 0.40),
+                    .init(color: Theme.bgPrimary, location: 0.66),
+                    .init(color: Theme.heroVignette, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .clipped()
+    }
+}
+
+// MARK: - Section label
+
+/// Small tracked label above a group of rows inside a screen. Uses the
+/// existing secondary text colour and card title size so it introduces no new
+/// visual language.
+struct SectionLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Theme.surahMeta)
+            .foregroundStyle(Theme.textSecondary)
+            .tracking(0.6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - Empty state (spec §10)
+
+/// One empty-state treatment for the whole app: a symbol, a title, one line of
+/// guidance. No illustration, no second colour.
+struct EmptyStateView: View {
+    let systemImage: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: Theme.spacingMd) {
+            Image(systemName: systemImage)
+                .font(.system(size: Theme.stateIconSize, weight: .light))
+                .foregroundStyle(Theme.textSecondary)
+            Text(title)
+                .font(Theme.cardTitle)
+                .foregroundStyle(Theme.textPrimary)
+            Text(message)
+                .font(Theme.cardSubtitle)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .padding(.vertical, 40)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The single "your search found nothing" state.
+///
+/// Reciters and All Surahs search the same way, so they must fail the same
+/// way. `noun` is the thing the message promised to look through — the only
+/// part that legitimately differs between them.
+struct SearchEmptyState: View {
+    let query: String
+    let noun: String
+
+    var body: some View {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        EmptyStateView(
+            systemImage: "magnifyingglass",
+            title: "No matches",
+            message: "No \(noun) name matches \u{201C}\(trimmed)\u{201D}."
+        )
+    }
+}
+
+// MARK: - Screen background
+
+/// Applies the OLED black background once, so no screen forgets it.
+struct ScreenBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(Theme.bgPrimary.ignoresSafeArea())
+            .scrollContentBackground(.hidden)
+    }
+}
+
+extension View {
+    func screenBackground() -> some View { modifier(ScreenBackground()) }
+}

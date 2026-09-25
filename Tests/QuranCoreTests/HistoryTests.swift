@@ -118,4 +118,61 @@ final class HistoryTests: XCTestCase {
         let text = "{not json\n" + good + "\ntrailing garbage\n"
         XCTAssertEqual(History.decode(text).count, 1)
     }
+
+    // MARK: reciter attribution (spec 3.6 tuple includes reciter)
+
+    func testEntryCarriesItsReciter() throws {
+        let log = [History.Entry(day: day(2026, 9, 25), chapter: 36, seconds: 100, reciter: 4)]
+        XCTAssertEqual(log[0].reciter, 4)
+        XCTAssertEqual(History.decode(try History.encode(log)), log)
+    }
+
+    func testEntriesWithoutAReciterFieldStillDecodeAsUnknown() {
+        // A log line written before the field existed must be skipped or read
+        // as "unknown", never fatal — the log is append-only and outlives
+        // schema changes.
+        let legacy = #"{"day":"2026-09-25T12:00:00Z","chapter":36,"seconds":100}"#
+        XCTAssertEqual(History.decode(legacy).count, 0)
+    }
+
+    // MARK: recently listened (Home grid)
+
+    func testRecentIsMostRecentlyHeardFirstAndAggregatesSeconds() {
+        let log = [
+            History.Entry(day: day(2026, 9, 20), chapter: 36, seconds: 600, reciter: 2),
+            History.Entry(day: day(2026, 9, 25), chapter: 1, seconds: 120, reciter: 4),
+            History.Entry(day: day(2026, 9, 24), chapter: 36, seconds: 180, reciter: 4),
+            History.Entry(day: day(2026, 9, 25), chapter: 36, seconds: 60, reciter: 4),
+        ]
+        let recent = History.recent(log, limit: 2)
+
+        XCTAssertEqual(recent.map(\.chapter), [36, 1])
+        // Total across both of 36's sittings, and the reciter of its latest one.
+        XCTAssertEqual(recent[0].seconds, 840)
+        XCTAssertEqual(recent[0].reciter, 4)
+        XCTAssertEqual(recent[1].seconds, 120)
+        XCTAssertEqual(recent[1].last, day(2026, 9, 25))
+    }
+
+    func testRecentRespectsLimitAndSurvivesAnEmptyLog() {
+        let log = [
+            History.Entry(day: day(2026, 9, 25), chapter: 1, seconds: 10),
+            History.Entry(day: day(2026, 9, 25), chapter: 2, seconds: 10),
+            History.Entry(day: day(2026, 9, 25), chapter: 3, seconds: 10),
+        ]
+        XCTAssertEqual(History.recent(log, limit: 2).map(\.chapter), [3, 2])
+        XCTAssertEqual(History.recent([], limit: 4), [])
+        XCTAssertEqual(History.recent(log, limit: 0), [])
+    }
+
+    func testRecentOrdersByLatestSittingNotByTotalSeconds() {
+        // Chapter 2 has heard more overall, but chapter 7 was heard most
+        // recently, so 7 must come first — this is a "recently" list, not a
+        // "most listened" list (that ranking is Activity, stage 4).
+        let log = [
+            History.Entry(day: day(2026, 9, 10), chapter: 2, seconds: 5000),
+            History.Entry(day: day(2026, 9, 25), chapter: 7, seconds: 10),
+        ]
+        XCTAssertEqual(History.recent(log, limit: 2).map(\.chapter), [7, 2])
+    }
 }

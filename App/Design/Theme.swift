@@ -1,0 +1,107 @@
+import SwiftUI
+
+/// The complete design system (spec §5).
+///
+/// Screens are not allowed to name a colour or a font size themselves. Every
+/// value lives here, which is the only mechanism that keeps six screens from
+/// drifting into six different designs — and the only way to grep for a colour
+/// that should not exist.
+enum Theme {
+
+    // MARK: - Colour (spec §5.1)
+
+    /// True OLED black. The screen is off where the app is black; there is no
+    /// gradient anywhere on a list or reading screen.
+    static let bgPrimary = Color.black
+
+    /// Frosted-glass card tint, laid over `.ultraThinMaterial` so the card
+    /// blurs what is behind it as well as being tinted.
+    static let bgCard = Color(red: 28 / 255, green: 26 / 255, blue: 24 / 255, opacity: 0.72)
+
+    static let textPrimary = Color.white
+    static let textSecondary = Color(red: 160 / 255, green: 160 / 255, blue: 165 / 255)
+
+    /// Translucent circular button backgrounds (spec §5.1 `icon.bg`).
+    static let iconBackground = Color.white.opacity(0.14)
+
+    /// Inner pill buttons (spec §5.3).
+    static let pillBackground = Color.white.opacity(0.10)
+
+    /// Scrubber remainder (spec §5.3: "2pt translucent grey").
+    static let trackRemaining = Color.white.opacity(0.24)
+
+    /// Hairline between a card and the black behind it, so a very dark card
+    /// still has a defined edge.
+    static let hairline = Color.white.opacity(0.08)
+
+    /// The only accent colour in the app. White on `bgPrimary` is 21:1.
+    /// Purple and blue-purple gradients are explicitly excluded by spec §5.1.
+    static let accent = Color.white
+
+    /// Now Playing's hero fades to a dark earthy brown, not pure black — this
+    /// is what makes the glass cards read as tinted rather than grey.
+    static let heroVignette = Color(red: 36 / 255, green: 26 / 255, blue: 18 / 255)
+
+    // MARK: - Type (spec §5.2)
+
+    static let nowPlayingTitle = Font.system(size: 20, weight: .bold)
+    static let nowPlayingReciter = Font.system(size: 16, weight: .regular)
+    static let cardTitle = Font.system(size: 15, weight: .semibold)
+    static let cardSubtitle = Font.system(size: 13, weight: .regular)
+    static let timestamp = Font.system(size: 11, weight: .regular)
+    static let surahName = Font.system(size: 16, weight: .semibold)
+    static let surahMeta = Font.system(size: 13, weight: .regular)
+
+    /// The percentage on the Khatma card. Spec §4 fixes the card's structure
+    /// but not its numeral; this is the largest size that sits inside a
+    /// 16pt-padded card without competing with the Now Playing title.
+    static let metric = Font.system(size: 24, weight: .bold)
+
+    /// The name laid over a full-bleed hero. Bigger than a card title because
+    /// it carries a photograph behind it, but a fixed size rather than
+    /// `.largeTitle` because this app's whole scale is fixed — one Dynamic Type
+    /// role would make a single screen resize while every other stays put.
+    static let heroTitle = Font.system(size: 28, weight: .bold)
+
+    /// SF Symbol size leading a glass card. Not part of the type scale — it is
+    /// a glyph, not text — but it has to be one value, or every card reads as
+    /// a slightly different component across screens.
+    static let cardIconSize: CGFloat = 18
+
+    /// SF Symbol size for an empty or failed state's single glyph.
+    static let stateIconSize: CGFloat = 28
+
+    /// Card 2's translation preview: spec §6 fixes it at 14pt regular white,
+    /// one point above `cardSubtitle` so a block of prose reads as content
+    /// rather than as metadata.
+    static let translation = Font.system(size: 14, weight: .regular)
+
+    // MARK: - Geometry (spec §5.3)
+
+    static let cardRadius: CGFloat = 16
+    static let cardPadding: CGFloat = 16
+
+    /// Horizontal inset of a capsule's face — the pill rows, and the inline
+    /// pill buttons. One value rather than five, because a capsule that has
+    /// been nudged to 15 in one place and left at 14 in the other four stops
+    /// reading as the same component. Deliberately not on the spacing scale:
+    /// this is a component's internal padding, like `cardPadding`, not a gap.
+    static let pillInset: CGFloat = 14
+
+    /// Outer four controls.
+    static let controlDiameter: CGFloat = 48
+    /// Centre play/pause — deliberately the largest thing on the screen.
+    static let playDiameter: CGFloat = 64
+
+    static let scrubberElapsed: CGFloat = 4
+    static let scrubberRemaining: CGFloat = 2
+    static let scrubberThumb: CGFloat = 14
+
+    // MARK: - Spacing
+
+    static let spacingXs: CGFloat = 4
+    static let spacingSm: CGFloat = 8
+    static let spacingMd: CGFloat = 12
+    static let spacingScreen: CGFloat = 16
+    static let spacingSection: CGFloat = 24
+}

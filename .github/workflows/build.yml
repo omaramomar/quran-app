@@ -1,0 +1,92 @@
+# Build and package the app on a free macOS runner (spec 11).
+#
+# Nothing here signs anything: CODE_SIGNING_ALLOWED=NO means the pipeline
+# needs no Apple certificate, no secret, and no paid account. The user
+# downloads the resulting .ipa and re-signs it with a free Apple ID in
+# Sideloadly on Windows, every 7 days.
+#
+# The bundled dataset is committed, so this workflow never contacts the
+# upstream Quran API (spec 11, "Data generation").
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+
+      # The same suite that runs on the Linux dev machine (spec 12.1), so a
+      # regression in QuranCore fails here before anything is packaged.
+      - name: Test QuranCore
+        run: swift test
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build for iOS
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project QuranPlayer.xcodeproj \
+            -scheme QuranPlayer \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | xcpretty || true
+
+      # xcpretty is cosmetic; verify the .app actually exists rather than
+      # trusting a pretty log.
+      - name: Verify the app was produced
+        run: |
+          APP=$(find build/Build/Products -maxdepth 3 -name 'QuranPlayer.app' -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "::error::QuranPlayer.app was not produced"
+            find build -maxdepth 4 -type d -name '*.app' || true
+            exit 1
+          fi
+          echo "Built: $APP"
+          # The dataset must have been copied in, or the app opens to an
+          # error screen on the device.
+          if [ ! -f "$APP/QuranData/chapters.json" ] && [ ! -f "$APP/chapters.json" ]; then
+            echo "::error::QuranData was not copied into the bundle"
+            ls -R "$APP" | head -50
+            exit 1
+          fi
+          du -sh "$APP"
+
+      - name: Package .ipa
+        run: |
+          APP=$(find build/Build/Products -maxdepth 3 -name 'QuranPlayer.app' -type d | head -1)
+          rm -rf Payload QuranPlayer.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry QuranPlayer.ipa Payload
+          ls -lh QuranPlayer.ipa
+
+      - name: Upload .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuranPlayer-ipa
+          path: QuranPlayer.ipa
+          if-no-files-found: error
+          retention-days: 30
