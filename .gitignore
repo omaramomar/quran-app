@@ -26,3 +26,7 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Local Linux build outputs (Scripts/extract_sdk.py, Scripts/build_ipa.sh)
+.ios-sdk/
+build-ios/
