@@ -15,6 +15,12 @@ import SwiftUI
 struct QuranPlayerApp: App {
     @State private var environment: AppEnvironment?
     @State private var loadFailure: String?
+    /// Set by the widget's `widgetURL` (spec §9, "Back to play") and acted on
+    /// the moment an environment exists. Held as state rather than dispatched
+    /// immediately because the URL can arrive before boot finishes, and
+    /// dropping it would leave a widget tap that opens the app and does
+    /// nothing — the one outcome worse than a slow start.
+    @State private var wantsPlay = false
 
     var body: some Scene {
         WindowGroup {
@@ -29,6 +35,12 @@ struct QuranPlayerApp: App {
                                 ?? String(describing: error)
                         }
                     }
+                    playIfRequested()
+                }
+                .onOpenURL { url in
+                    guard url.scheme == "quranplayer", url.host == "play" else { return }
+                    wantsPlay = true
+                    playIfRequested()
                 }
         }
     }
@@ -37,6 +49,9 @@ struct QuranPlayerApp: App {
     private var content: some View {
         if let environment {
             RootView(env: environment)
+                // Fires the first time an environment exists, which is the
+                // remaining case: a tap that arrived before boot completed.
+                .onAppear { playIfRequested() }
         } else if let loadFailure {
             failure(message: loadFailure)
         } else {
@@ -45,6 +60,22 @@ struct QuranPlayerApp: App {
                 ProgressView().tint(Theme.accent)
             }
         }
+    }
+
+    /// Resume the last position and start it (spec §9's `Back to play`).
+    ///
+    /// Deliberately not `settings`-driven playback on an ordinary launch —
+    /// spec §10 restores the position without autoplaying — because a widget
+    /// tap is an explicit request to play, not a relaunch.
+    private func playIfRequested() {
+        guard wantsPlay, let environment else { return }
+        wantsPlay = false
+        // A tap while audio is already running has nothing to resume: the app
+        // coming forward *is* the outcome, and `resumeLastPosition()` would
+        // tear down a live AVPlayerItem to restart it at the same instant —
+        // an audible gap for no change in position.
+        guard !environment.engine.isPlaying else { return }
+        environment.resumeLastPosition()
     }
 
     private func failure(message: String) -> some View {

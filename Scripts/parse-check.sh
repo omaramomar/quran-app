@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Syntax-gate every Swift file in App/.
+# Syntax-gate every Swift file in App/, Widget/ and Shared/.
 #
-# There is no Xcode on this machine, so SwiftUI/UIKit/AVFoundation cannot be
-# type-checked here. `-parse` still runs the real parser without resolving
-# imports, which catches the whole class of errors a reviewer spots last:
-# unbalanced braces, bad string interpolation, malformed property wrappers.
-# Type errors remain CI's job (spec 12.3).
+# There is no Xcode on this machine, so SwiftUI/UIKit/AVFoundation/WidgetKit
+# cannot be type-checked here. `-parse` still runs the real parser without
+# resolving imports, which catches the whole class of errors a reviewer spots
+# last: unbalanced braces, bad string interpolation, malformed property
+# wrappers. Type errors remain CI's job (spec 12.3).
 #
-# Usage: Scripts/parse-check.sh [files...]   (defaults to App/**/*.swift)
+# Widget/ and Shared/ are included because they are compiled by the widget
+# extension target, which no local tool can build either — the app and the
+# widget are equally unverifiable here, so they get the same gate.
+#
+# Usage: Scripts/parse-check.sh [files...]   (defaults to App/**/*.swift, Widget, Shared)
 set -uo pipefail
 
 TOOLCHAIN="${SWIFT_TOOLCHAIN:-$HOME/.local/share/swift-6.4.0/swift-6.4.0-RELEASE-ubuntu26.04}"
@@ -25,11 +29,11 @@ cd "$(dirname "$0")/.."
 if [ "$#" -gt 0 ]; then
     files=("$@")
 else
-    mapfile -t files < <(find App -name '*.swift' -type f | sort)
+    mapfile -t files < <(find App Widget Shared -name '*.swift' -type f | sort)
 fi
 
 if [ "${#files[@]}" -eq 0 ]; then
-    echo "no Swift files found under App/" >&2
+    echo "no Swift files found under App/, Widget/ or Shared/" >&2
     exit 2
 fi
 

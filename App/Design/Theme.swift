@@ -37,6 +37,10 @@ enum Theme {
     /// The only accent colour in the app. White on `bgPrimary` is 21:1.
     /// Purple and blue-purple gradients are explicitly excluded by spec §5.1.
     static let accent = Color.white
+    /// Fill for the spoken-word chip on Synced Text — white at 16% over the
+    /// black background, so text on the chip (and the chip's own contrast
+    /// against the row) still clears WCAG AA comfortably.
+    static let accentMuted = Color.white.opacity(0.16)
 
     /// Now Playing's hero fades to a dark earthy brown, not pure black — this
     /// is what makes the glass cards read as tinted rather than grey.
@@ -90,6 +94,7 @@ enum Theme {
 
     /// Outer four controls.
     static let controlDiameter: CGFloat = 48
+
     /// Centre play/pause — deliberately the largest thing on the screen.
     static let playDiameter: CGFloat = 64
 
@@ -104,4 +109,20 @@ enum Theme {
     static let spacingMd: CGFloat = 12
     static let spacingScreen: CGFloat = 16
     static let spacingSection: CGFloat = 24
+
+    // MARK: - Synced text (spec §7)
+
+    /// Reading size, in points. `textSize` is the persisted value (§7 `AA`),
+    /// clamped 18...44 by `SettingsStore.sanitized`.
+    static func syncedTextSize(_ textSize: Double) -> Font {
+        .system(size: textSize, weight: .regular)
+    }
+
+    /// §7: "generous line height so diacritics never overlap". 1.9× at the
+    /// smallest size still clears the tall alef-lam-hamza stack; it grows with
+    /// the text so a 44pt ayah is not cramped. This is the first token in the
+    /// app that is *user* mutable, so it cannot be a stored constant.
+    static func syncedLineSpacing(_ textSize: Double) -> CGFloat {
+        CGFloat(textSize * 0.9)
+    }
 }

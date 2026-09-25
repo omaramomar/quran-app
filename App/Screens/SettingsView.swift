@@ -3,10 +3,11 @@ import SwiftUI
 
 /// Settings (spec §4: "Shell only — reciter, text size, about").
 ///
-/// Three sections render because each one does something today: choosing the
-/// reciter, choosing the playback speed, and stating what the app is and
-/// where its data came from. Two reference rows are deliberately absent and
-/// commented in place — see the notes in `body`.
+/// Four sections render because each one does something today: choosing the
+/// reciter, choosing the playback speed, choosing the Arabic reading size,
+/// and stating what the app is and where its data came from. Two reference
+/// rows are deliberately absent and commented in place — see the notes in
+/// `body`.
 struct SettingsView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -17,10 +18,7 @@ struct SettingsView: View {
 
                 speedSection
 
-                // Text size (`Settings.textSize`) gets its slider when
-                // Synced Text ships: the size only affects the Arabic reading
-                // view, and a control with nothing to change on screen today
-                // would be a dead one.
+                textSizeSection
 
                 // The reference's Activity row is not drawn — Activity is a
                 // later stage, and a row with no destination is a dead end.
@@ -102,6 +100,59 @@ struct SettingsView: View {
             get: { env.settings.rate },
             set: { next in env.update { $0.rate = next } }
         )
+    }
+
+    // MARK: - Text size (spec §4, §7's `AA`)
+
+    /// The same 18...44, step-2 scale Synced Text's `AA` control steps
+    /// through, so the two can never disagree about the value — and the
+    /// write goes through `env.update`, which is what sanitises, persists
+    /// and applies it, rather than assigning the published setting directly.
+    private var textSizeSection: some View {
+        VStack(alignment: .leading, spacing: Theme.spacingSm) {
+            SectionLabel(text: "Text size")
+            GlassCard {
+                VStack(alignment: .leading, spacing: Theme.spacingMd) {
+                    HStack(spacing: Theme.spacingSm) {
+                        Slider(value: textSizeBinding,
+                               in: SettingsStore.minimumTextSize...SettingsStore.maximumTextSize,
+                               step: 2)
+                            .accessibilityLabel("Text size")
+                        Text("\(Int(env.settings.textSize)) pt")
+                            .font(Theme.surahMeta)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textSecondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+
+                    if !previewAyah.isEmpty {
+                        // The size only ever affects the reading view, so the
+                        // preview is rendered exactly as it renders there —
+                        // same font token, same line spacing token.
+                        Text(previewAyah)
+                            .font(Theme.syncedTextSize(env.settings.textSize))
+                            .lineSpacing(Theme.syncedLineSpacing(env.settings.textSize))
+                            .foregroundStyle(Theme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+        }
+    }
+
+    private var textSizeBinding: Binding<Double> {
+        Binding(
+            get: { env.settings.textSize },
+            set: { next in env.update { $0.textSize = next } }
+        )
+    }
+
+    /// Surah 1, ayah 1: a real Uthmani line, short enough to wrap rather
+    /// than dominate the card at 44pt. Empty only if the dataset is missing
+    /// it, in which case the preview is dropped rather than faked.
+    private var previewAyah: String {
+        env.loader.ayahText(chapter: 1, ayah: 1)
     }
 
     // MARK: - About

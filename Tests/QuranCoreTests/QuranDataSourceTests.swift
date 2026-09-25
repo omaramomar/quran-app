@@ -88,6 +88,39 @@ final class QuranDataSourceTests: XCTestCase {
         XCTAssertEqual(out[2]?.ranges.count, 2)
     }
 
+    // MARK: word segments
+
+    func testSegmentsDecodesRoundTrip() throws {
+        let original = WordSegments(
+            reciter: 2,
+            chapters: [1: [[[1, 0, 400], [2, 400, 800]], [[1, 0, 300]]]]
+        )
+        let decoded = try QuranDataSource.segments(from: JSONEncoder().encode(original))
+        XCTAssertEqual(decoded, original)
+    }
+
+    func testSegmentsRejectMissingField() {
+        // `reciter` is what the loader checks the request against, so a file
+        // without it must be rejected outright rather than decoded to 0 and
+        // then matched against reciter 0.
+        XCTAssertThrowsError(try QuranDataSource.segments(from: data("{\"chapters\":{}}")))
+        XCTAssertThrowsError(try QuranDataSource.segments(from: data("{\"reciter\":2}")))
+    }
+
+    func testSegmentsIntKeysDecodeFromStringKeys() throws {
+        // JSON object keys are strings; chapter ids must come back as Int
+        // keys or every lookup below silently misses.
+        let json = """
+        {"reciter":2,"chapters":{"2":[[[1,0,100],[2,100,200]]],"114":[[[1,0,50]]]}}
+        """
+        let out = try QuranDataSource.segments(from: data(json))
+        XCTAssertEqual(out.reciter, 2)
+        XCTAssertEqual(out.chapters.count, 2)
+        XCTAssertEqual(out.chapters[2]?.count, 1)
+        XCTAssertEqual(out.chapters[2]?[0], [[1, 0, 100], [2, 100, 200]])
+        XCTAssertEqual(out.chapters[114], [[[1, 0, 50]]])
+    }
+
     // MARK: failure modes
 
     func testTruncatedJSONThrowsInsteadOfReturningEmpty() {

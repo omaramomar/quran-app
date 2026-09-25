@@ -186,6 +186,12 @@ final class PlaybackEngine: ObservableObject {
         self.positionMs = max(0, atMs)
         self.currentAyah = ranges.isEmpty ? 1 : TimingLookup.ayah(atMs: atMs, in: ranges)
 
+        // Spec §9: the widgets show the last surah and reciter played.
+        // It lives here rather than in `AppEnvironment.play` because `jump(to:)`
+        // and `retry()` reach this method without going through the environment,
+        // and it is one call per chapter start rather than one per position tick.
+        WidgetBridge.record(chapterID: chapter, reciterID: reciter)
+
         let item = AVPlayerItem(url: url)
         observe(item: item)
         player.replaceCurrentItem(with: item)

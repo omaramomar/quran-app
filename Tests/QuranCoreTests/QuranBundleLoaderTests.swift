@@ -26,6 +26,46 @@ final class QuranBundleLoaderTests: XCTestCase {
         return try QuranBundleLoader(directory: directory)
     }
 
+    /// One chapter, two ayahs: ayah 1 has two words, ayah 2 has one.
+    private static let segmentsFixture = #"{"reciter":2,"chapters":{"1":[[[1,0,400],[2,400,800]],[[1,0,300]]]}}"#
+
+    /// Builds a minimal directory the loader accepts (chapters, reciters,
+    /// ayahs, translation) and runs `body` against it.
+    ///
+    /// Segments are written only when the test passes JSON for them: the
+    /// bundled `QuranData/segments.json` is produced by the pipeline and may
+    /// not exist yet, so these cases must decide for themselves whether the
+    /// file is there rather than reading whatever the pipeline last wrote.
+    private func withSegmentsFixture(
+        segments: String?,
+        _ body: (QuranBundleLoader, URL) throws -> Void
+    ) throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("segments-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let files: [(String, String)] = [
+            ("chapters.json",
+             #"""
+             [{"id":1,"name_simple":"Al-Fatihah","name_arabic":"الفاتحة",
+               "translated_name":"The Opener","verses_count":7,
+               "revelation_place":"makkah","pages":[1,1]}]
+             """#),
+            ("reciters.json", #"[{"id":2,"name":"Fixture Reciter","style":"Murattal"}]"#),
+            ("ayahs.json", #"{"1":["first ayah","second ayah"]}"#),
+            ("translation.json", #"{"1":["First","Second"]}"#),
+        ]
+        for (name, json) in files {
+            try Data(json.utf8).write(to: directory.appendingPathComponent(name))
+        }
+        if let segments {
+            try Data(segments.utf8).write(to: directory.appendingPathComponent("segments.json"))
+        }
+
+        try body(try QuranBundleLoader(directory: directory), directory)
+    }
+
     // MARK: directory discovery
 
     func testLocateFindsTheNestedQuranDataFolder() {
@@ -177,6 +217,53 @@ final class QuranBundleLoaderTests: XCTestCase {
                 return XCTFail("wrong error: \(error)")
             }
             XCTAssertEqual(name, "chapters.json")
+        }
+    }
+
+    // MARK: word segments
+
+    func testWordSegmentsNilWhenFileAbsent() throws {
+        try withSegmentsFixture(segments: nil) { loader, _ in
+            XCTAssertNil(loader.wordSegmentsReciterID)
+            XCTAssertNil(loader.wordSegments(reciter: 2, chapter: 1))
+        }
+    }
+
+    func testWordSegmentsMissingFileIsNeverReread() throws {
+        // The reading view asks on every ayah, so the first absent answer has
+        // to be cached: if the read were retried, a file that appears later
+        // would silently change behaviour mid-session — and a bundle without
+        // segments would be re-read from disk per ayah forever.
+        try withSegmentsFixture(segments: nil) { loader, directory in
+            XCTAssertNil(loader.wordSegments(reciter: 2, chapter: 1))
+            try Data(Self.segmentsFixture.utf8)
+                .write(to: directory.appendingPathComponent("segments.json"))
+            XCTAssertNil(loader.wordSegments(reciter: 2, chapter: 1),
+                         "the absent answer must be cached, not retried")
+            XCTAssertNil(loader.wordSegmentsReciterID)
+        }
+    }
+
+    func testWordSegmentsNilOnReciterMismatch() throws {
+        // The file's `reciter` is authoritative: serving reciter 3 the
+        // boundaries recorded for reciter 2 would highlight words against the
+        // wrong recitation.
+        try withSegmentsFixture(segments: Self.segmentsFixture) { loader, _ in
+            XCTAssertEqual(loader.wordSegmentsReciterID, 2)
+            XCTAssertNil(loader.wordSegments(reciter: 3, chapter: 1))
+            XCTAssertNil(loader.wordSegments(reciter: 0, chapter: 1))
+            XCTAssertNotNil(loader.wordSegments(reciter: 2, chapter: 1))
+        }
+    }
+
+    func testWordSegmentsReturnsAyahOrderedArray() throws {
+        try withSegmentsFixture(segments: Self.segmentsFixture) { loader, _ in
+            let segments = try XCTUnwrap(loader.wordSegments(reciter: 2, chapter: 1))
+            XCTAssertEqual(segments.count, 2, "index 0 is ayah 1, index 1 is ayah 2")
+            XCTAssertEqual(segments[0], [[1, 0, 400], [2, 400, 800]], "ayah 1's two words")
+            XCTAssertEqual(segments[1], [[1, 0, 300]], "ayah 2's single word")
+            XCTAssertNil(loader.wordSegments(reciter: 2, chapter: 99),
+                         "a chapter the file does not carry degrades to no highlight")
         }
     }
 }

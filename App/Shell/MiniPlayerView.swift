@@ -47,7 +47,10 @@ struct MiniPlayerView: View {
 
                 CircleControl(
                     systemImage: env.engine.isPlaying ? "pause.fill" : "play.fill",
-                    diameter: 40,
+                    // 44, not 40: this is a standalone control rather than part
+                    // of a larger tappable row, so the disc *is* the target and
+                    // the project's 44pt minimum applies to it directly.
+                    diameter: 44,
                     emphasized: true,
                     label: env.engine.isPlaying ? "Pause" : "Play"
                 ) {

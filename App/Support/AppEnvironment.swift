@@ -28,6 +28,10 @@ final class AppEnvironment: ObservableObject {
     @Published var tab: Tab = .home
     @Published var cover: Cover?
 
+    /// Synced Text (spec §7) is a sheet over Now Playing, so its presentation
+    /// lives on the environment the same way the cover does.
+    @Published private(set) var isReading = false
+
     // MARK: - Object graph
 
     let loader: QuranBundleLoader
@@ -188,10 +192,23 @@ final class AppEnvironment: ObservableObject {
     }
 
     /// Restores the last listening position (spec §3.6, `resumeChapter`).
+    ///
+    /// `settings.resumeMs` is a snapshot taken when the app entered the
+    /// background, but audio keeps playing past that moment under
+    /// `UIBackgroundModes: audio` — so a tap on the widget (or on Home's
+    /// continue card) after ten more minutes of listening would restart at the
+    /// position captured ten minutes ago. Whenever the engine is already on
+    /// this surah with this reciter, its own position is the truth and the
+    /// stored one is only the cold-launch fallback.
     func resumeLastPosition() {
+        let stored = settings.resumeMs
+        let live = engine.reciterID == settings.reciterID
+            && engine.chapter == settings.resumeChapter
+            ? engine.positionMs
+            : stored
         play(chapter: settings.resumeChapter,
              reciter: settings.reciterID,
-             atMs: settings.resumeMs)
+             atMs: live)
     }
 
     // MARK: - Sleep timer (spec §3.4, Home's "Timed Listening")
@@ -248,6 +265,11 @@ final class AppEnvironment: ObservableObject {
     func openNowPlaying() {
         cover = .nowPlaying
     }
+
+    // MARK: - Synced text (spec §7)
+
+    func openReading() { isReading = true }
+    func closeReading() { isReading = false }
 
     // MARK: - Private
 

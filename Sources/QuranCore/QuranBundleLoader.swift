@@ -6,9 +6,10 @@ import Foundation
 /// asks it for a surah, a translation line, or a timing map and never touches
 /// a file path or a network call.
 ///
-/// It is `@unchecked Sendable` for one reason: the timing and translation
-/// caches are filled lazily on first access. Both are guarded by `lock`, and
-/// every other stored property is immutable after `init`.
+/// It is `@unchecked Sendable` for one reason: the timing, translation, and
+/// word-segment caches are filled lazily on first access. All three are
+/// guarded by `lock`, and every other stored property is immutable after
+/// `init`.
 public final class QuranBundleLoader: @unchecked Sendable {
 
     public enum LoadError: Error, Equatable, CustomStringConvertible {
@@ -36,6 +37,7 @@ public final class QuranBundleLoader: @unchecked Sendable {
     private let reciterByID: [Int: Reciter]
     private let versesByChapter: [Int: [String]]
     private var translationCache: [Int: [String]]?
+    private var wordSegmentsCache: WordSegments??
     private var timingsByReciter: [Int: [Int: SurahTimings]] = [:]
     private var durationsByReciter: [Int: [Int: Int]] = [:]
 
@@ -156,6 +158,26 @@ public final class QuranBundleLoader: @unchecked Sendable {
         return lines[ayah - 1]
     }
 
+    // MARK: - Synced text
+
+    /// Word boundaries for `chapter`, or `nil` when this reciter's segments
+    /// are not bundled — the reading view then highlights the ayah only.
+    ///
+    /// Never throws and never truncates: an absent file, an unknown chapter,
+    /// and a reciter other than the bundled one all return `nil`, and a
+    /// present chapter returns exactly the ayahs the file holds.
+    public func wordSegments(reciter: Int, chapter: Int) -> [[[Double]]]? {
+        guard let store = wordSegmentsStore(), store.reciter == reciter else { return nil }
+        return store.chapters[chapter]
+    }
+
+    /// The reciter whose segments ship in the bundle, or `nil` when the file
+    /// is absent — the UI's signal that word highlight is unavailable for
+    /// every reciter, not just the one being played.
+    public var wordSegmentsReciterID: Int? {
+        wordSegmentsStore()?.reciter
+    }
+
     // MARK: - Audio
 
     /// Timing map for one surah under one reciter, loaded on demand and
@@ -194,6 +216,25 @@ public final class QuranBundleLoader: @unchecked Sendable {
     }
 
     // MARK: - Private
+
+    /// Lazy decode of `segments.json`, cached for the life of the process and
+    /// serialised by `lock`. The cache is a double optional because it has
+    /// three states: `nil` means "not read yet", `.some(nil)` means "read, and
+    /// the file is absent or corrupt", and `.some(.some(x))` is the decoded
+    /// file. Without the second level a bundle with no `segments.json` would
+    /// be re-read from disk on every ayah for the life of the process.
+    ///
+    /// Returns `nil` rather than throwing because missing word timing degrades
+    /// the reading view to ayah-level highlight; it is not a load failure.
+    private func wordSegmentsStore() -> WordSegments? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = wordSegmentsCache { return cached }
+        let decoded = (try? Data(contentsOf: directory.appendingPathComponent("segments.json")))
+            .flatMap { try? QuranDataSource.segments(from: $0) }
+        wordSegmentsCache = .some(decoded)
+        return decoded
+    }
 
     /// Must be called with `lock` held.
     private func timingsLocked(reciter: Int) -> [Int: SurahTimings] {

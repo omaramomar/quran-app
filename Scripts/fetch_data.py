@@ -10,12 +10,16 @@ Notable rules implemented below:
     reports 2048 for a 95,778,386 byte file), so audio is probed with an HTTP
     range request and the real total is read from `Content-Range`;
   * `timestamp count` must equal the chapter's `verses_count`;
-  * word `segments` are stripped entirely -- they are ~476 B/ayah against 19 B
-    for the bare range, and their word indices restart mid-ayah.
+  * word `segments` are stripped from the timing files -- ~476 B/ayah against
+    19 B for the bare range -- and captured separately by `strip_segments`
+    into `segments.json`, for the default reciter only (spec 2.2: every
+    reciter would be ~30 MB, over the whole payload budget). Their word
+    indices restart mid-ayah, so lookup matches by containment, never index.
 
 Usage:
     python3 fetch_data.py            # full dataset into ../QuranData
     python3 fetch_data.py --smoke    # 2 surahs, 2 reciters, into ../QuranData-smoke
+    python3 fetch_data.py --out DIR  # into DIR instead (staging runs)
 """
 
 from __future__ import annotations
@@ -126,14 +130,72 @@ def probe_audio(url: str) -> int:
 def strip_timings(raw: list) -> list:
     """Keep only `[startMs, endMs]` per ayah.
 
-    Drops `duration` (negative upstream) and `segments` (word indices restart
-    mid-ayah, and they quadruple the payload). ~173 KB -> ~5 KB per chapter.
+    Drops `duration` (negative upstream) and `segments`: word indices restart
+    mid-ayah, and segments are captured separately by `strip_segments` for the
+    default reciter only, so the per-reciter timing file stays ~173 KB -> ~5 KB
+    per chapter.
     """
     out = []
     for item in raw:
         start = int(item["timestamp_from"])
         end = int(item["timestamp_to"])
         out.append([start, end])
+    return out
+
+
+def strip_segments(timestamps: list, ayah_ranges: list) -> list:
+    """Per-ayah `[[wordIndex, fromMs, toMs], ...]`, in ayah order.
+
+    Each entry of `timestamps` lines up 1:1 with its ayah, so a chapter with a
+    count mismatch has already failed before this runs.
+
+    Upstream word numbers restart partway through a long ayah (2:235 emits
+    18,19,20 twice). They are kept verbatim rather than renumbered: matching is
+    by containment against the current time, never by index, so a restarted
+    sequence costs nothing at lookup and renumbering would silently merge two
+    distinct words.
+
+    Three upstream defects are normalized rather than rejected, because all
+    three are inert at runtime (measured over reciter 2, 77,929 segments):
+
+      * `len(raw) != 3` entries are dropped -- chapters 2 and 13 append
+        duplicate sentinels (`[19, 278793]`, `[405867]`) carrying no end time;
+      * a segment starting at or past its ayah's end is dropped -- it can
+        never match a time while this ayah is current (571 of them);
+      * a segment merely *ending* past its ayah's end -- systematically +45 ms
+        on the last word (504 of them) -- has its end clamped to the ayah
+        end, so the word keeps its highlight.
+
+    `word < 1`, `end < start` and `start < ayah_start` still raise: zero
+    occurrences upstream, so they signal real corruption.
+    """
+    out = []
+    for index, item in enumerate(timestamps):
+        ayah_start, ayah_end = ayah_ranges[index]
+        words = []
+        for raw in item.get("segments") or []:
+            if len(raw) != 3:
+                continue
+            word = int(raw[0])
+            start = float(raw[1])
+            end = float(raw[2])
+            if word < 1:
+                raise ValueError(f"ayah {index + 1}: word number {word} < 1")
+            if end < start:
+                raise ValueError(f"ayah {index + 1}: segment ends before it starts")
+            if start < ayah_start:
+                raise ValueError(f"ayah {index + 1}: segment outside its ayah range")
+            if start >= ayah_end:
+                continue
+            if end > ayah_end:
+                end = float(ayah_end)
+            words.append([word, start, end])
+        # Segments are emitted in start order upstream; sort anyway so the
+        # "later segment in array order wins" tie-break in
+        # `TimingLookup.wordIndex` means "the word that began last", which is
+        # the invariant that rule is written against.
+        words.sort(key=lambda s: s[1])
+        out.append(words)
     return out
 
 
@@ -168,6 +230,66 @@ def validate_reciter(rec: dict) -> None:
 
     if problems:
         raise ValueError(f"reciter {rec['id']}: " + "; ".join(problems[:3]))
+
+
+def validate_segments(chapters: dict) -> None:
+    """Raise ValueError when the default reciter's word segments break a rule.
+
+    `chapters` maps surah id to the chapter record `fetch_timings` built, so
+    each ayah list is checked against its own `verses_count` and `ranges` --
+    the same values `segments.json` is written from. `strip_segments`
+    normalizes per entry; this re-asserts every rule over the whole file at
+    once, because this is the gate that runs on what ships: entry length 3,
+    `word >= 1`, `end >= start`, and the whole segment inside its ayah's
+    `[start, end]`.
+    """
+    problems = []
+    for cid in sorted(chapters, key=int):
+        rec = chapters[cid]
+        segments = rec.get("segments") or []
+        want = rec["verses_count"]
+
+        if len(segments) != want:
+            problems.append(
+                f"ch{cid}: segment count mismatch {len(segments)} != {want}"
+            )
+            continue
+
+        # Every real ayah has at least one word; only a degenerate chapter
+        # carrying one word or fewer in total is exempt from the check.
+        total_words = sum(len(ayah) for ayah in segments)
+        for index, ayah in enumerate(segments, start=1):
+            ayah_start, ayah_end = rec["ranges"][index - 1]
+            if not ayah:
+                if total_words > 1:
+                    problems.append(f"ch{cid} ayah {index}: no segments")
+                continue
+            for raw in ayah:
+                if len(raw) != 3:
+                    problems.append(f"ch{cid} ayah {index}: malformed {raw!r}")
+                    break
+                word, start, end = raw
+                if word < 1:
+                    problems.append(f"ch{cid} ayah {index}: word number {word} < 1")
+                    break
+                if end < start:
+                    problems.append(
+                        f"ch{cid} ayah {index}: segment ends before it starts"
+                    )
+                    break
+                if start < ayah_start:
+                    problems.append(
+                        f"ch{cid} ayah {index}: segment starts before its ayah"
+                    )
+                    break
+                if end > ayah_end:
+                    problems.append(
+                        f"ch{cid} ayah {index}: segment ends after its ayah"
+                    )
+                    break
+
+    if problems:
+        raise ValueError("segments: " + "; ".join(problems[:3]))
 
 
 # --------------------------------------------------------------------------
@@ -226,7 +348,11 @@ def fetch_reciters() -> list:
 
 
 def fetch_timings(reciter_id: int, verses_count_by_id: dict, chapter_ids: list) -> dict:
-    """{surah_id: {ranges, audio_url, audio_bytes, verses_count}} for one reciter.
+    """{surah_id: {ranges, audio_url, audio_bytes, verses_count, segments}}.
+
+    `segments` is the per-ayah word timing from `strip_segments`; it rides
+    along here for every reciter but only the default reciter's copy is ever
+    written out (spec 2.2).
 
     Raises when any chapter fails its timestamp or audio checks, so the caller
     can drop the whole reciter rather than ship a mushaf with holes.
@@ -255,12 +381,17 @@ def fetch_timings(reciter_id: int, verses_count_by_id: dict, chapter_ids: list) 
                 )
             previous_start = start
 
+        # `ranges` is built and validated first; `timestamps` lines up 1:1
+        # with it, so `strip_segments` cannot index past an ayah here.
+        segments = strip_segments(audio_file.get("timestamps") or [], ranges)
+
         audio_url = audio_file.get("audio_url") or ""
         out[str(cid)] = {
             "ranges": ranges,
             "audio_url": audio_url,
             "audio_bytes": probe_audio(audio_url),
             "verses_count": want,
+            "segments": segments,
         }
     return out
 
@@ -304,9 +435,15 @@ def main(argv: list | None = None) -> int:
         default=0,
         help="limit how many reciters are fetched (0 = all)",
     )
+    parser.add_argument(
+        "--out",
+        default=None,
+        metavar="DIR",
+        help="write the dataset into DIR instead of the default output directory",
+    )
     args = parser.parse_args(argv)
 
-    root = SMOKE_DIR if args.smoke else OUT_DIR
+    root = args.out or (SMOKE_DIR if args.smoke else OUT_DIR)
     chapter_ids = [1, 2] if args.smoke else list(range(1, 115))
     last_chapter = max(chapter_ids)
 
@@ -358,6 +495,11 @@ def main(argv: list | None = None) -> int:
 
     kept = []
     problems = []
+    # `kept` is what reciters.json is written from, so its first element is
+    # the default reciter the app falls back to -- only that reciter's word
+    # segments are bundled (spec 2.2: ~3 MB each, every reciter would blow the
+    # 25 MB budget on its own).
+    default_chapters: dict | None = None
     with ThreadPoolExecutor(max_workers=min(WORKERS, max(1, len(reciters)))) as pool:
         for rec, chapters_map, error in pool.map(build, reciters):
             if error:
@@ -366,7 +508,16 @@ def main(argv: list | None = None) -> int:
                 continue
 
             validate_reciter({**rec, "chapters": chapters_map})
+            is_default = not kept
             kept.append(rec)
+            if is_default:
+                default_chapters = chapters_map
+            else:
+                # Only the default reciter's segments ship; no other record
+                # keeps a copy, and the timing writer only reads
+                # ranges/audio_url anyway.
+                for entry in chapters_map.values():
+                    entry.pop("segments", None)
             # One compact file per reciter, not one per chapter.
             _write(
                 root,
@@ -388,6 +539,20 @@ def main(argv: list | None = None) -> int:
         return 1
 
     _write(root, "reciters.json", kept)
+
+    # `kept` is non-empty, so the branch above set this on the first kept
+    # reciter.
+    assert default_chapters is not None
+    validate_segments(default_chapters)
+    segments = {
+        "reciter": kept[0]["id"],
+        "chapters": {cid: entry["segments"] for cid, entry in default_chapters.items()},
+    }
+    _write(root, "segments.json", segments)
+    print(
+        f"  segments.json: {sum(len(v) for v in segments['chapters'].values())} ayahs "
+        f"for reciter {segments['reciter']}"
+    )
 
     total_bytes = directory_size(root)
     mb = total_bytes / 1e6

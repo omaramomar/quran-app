@@ -35,6 +35,12 @@ jobs:
       - name: Test QuranCore
         run: swift test
 
+      # The dataset pipeline carries its own tests (spec 11): they are the
+      # only thing standing between an upstream API change and a bundled
+      # dataset that silently lost a validation.
+      - name: Test the data pipeline
+        run: python3 -m unittest Scripts.test_fetch_data
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -44,15 +50,26 @@ jobs:
       - name: Build for iOS
         run: |
           set -o pipefail
-          xcodebuild \
-            -project QuranPlayer.xcodeproj \
-            -scheme QuranPlayer \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build | xcpretty || true
+          # xcpretty is cosmetic. If it is present its exit status is ignored
+          # by nothing: `pipefail` above already propagates xcodebuild's, so a
+          # compile error fails *this* step with the real cause instead of
+          # surfacing later as the misleading "the app was not produced".
+          # If it is absent (runner image drift), build raw rather than
+          # silently swallowing the log.
+          ARGS=(
+            -project QuranPlayer.xcodeproj
+            -scheme QuranPlayer
+            -destination 'generic/platform=iOS'
+            -derivedDataPath build
+            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGN_IDENTITY=
+          )
+          if command -v xcpretty >/dev/null 2>&1; then
+            xcodebuild "${ARGS[@]}" build | xcpretty
+          else
+            xcodebuild "${ARGS[@]}" build
+          fi
 
       # xcpretty is cosmetic; verify the .app actually exists rather than
       # trusting a pretty log.
@@ -70,6 +87,35 @@ jobs:
           if [ ! -f "$APP/QuranData/chapters.json" ] && [ ! -f "$APP/chapters.json" ]; then
             echo "::error::QuranData was not copied into the bundle"
             ls -R "$APP" | head -50
+            exit 1
+          fi
+          # The widget is a dependency of the app scheme, so a silent failure
+          # in its target would otherwise surface as a widget that is simply
+          # absent from the device's gallery with nothing in the log.
+          if [ ! -d "$APP/PlugIns/QuranWidget.appex" ]; then
+            echo "::error::QuranWidget.appex was not embedded"
+            find "$APP" -maxdepth 2 \( -type d -name '*.appex' -o -type d -name 'PlugIns' \) || true
+            exit 1
+          fi
+          # ...and an embedded widget that never received its catalog compiles,
+          # installs, and renders the idle tile forever — indistinguishable on
+          # the device from a stripped App Group, which is the one failure the
+          # on-device pass has to be able to tell apart (spec §9).
+          for f in chapters.json reciters.json; do
+            if [ ! -f "$APP/PlugIns/QuranWidget.appex/$f" ]; then
+              echo "::error::Widget resource $f was not copied into the appex"
+              ls -R "$APP/PlugIns/QuranWidget.appex" || true
+              exit 1
+            fi
+          done
+          # The widget's only interaction is `quranplayer://play`. iOS refuses
+          # to deliver a custom scheme that is not declared in the built
+          # Info.plist, and `onOpenURL` alone does not declare it — so this is
+          # the assertion standing between a config typo and a tap that does
+          # nothing on the device (spec §9).
+          if ! plutil -extract CFBundleURLTypes json -o - "$APP/Info.plist" | grep -q quranplayer; then
+            echo "::error::quranplayer URL scheme is not registered in Info.plist"
+            plutil -p "$APP/Info.plist" | grep -i -A3 URL || true
             exit 1
           fi
           du -sh "$APP"

@@ -42,6 +42,16 @@ public enum QuranDataSource {
         try JSONDecoder().decode([Int: [String]].self, from: data)
     }
 
+    /// Word segments for the single bundled reciter.
+    ///
+    /// Throwing here — unlike `verses(from:)` — is deliberate: a corrupt
+    /// `segments.json` must fail loudly in a test rather than silently decode
+    /// into a reading view that never highlights a word. The loader above
+    /// converts this failure into "no word highlight"; nothing else does.
+    public static func segments(from data: Data) throws -> WordSegments {
+        try JSONDecoder().decode(WordSegments.self, from: data)
+    }
+
     /// `{surahId: {audio_url, ranges}}` for a whole reciter.
     public static func reciterTimings(from data: Data) throws -> [Int: SurahTimings] {
         let raw = try JSONDecoder().decode([Int: TimingsFile].self, from: data)

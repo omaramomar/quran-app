@@ -8,8 +8,10 @@ import SwiftUI
 /// brown-to-black fade rather than on raw photography.
 ///
 /// Both cards' pill buttons (`Open synced text`, `Open meaning and tafsir`)
-/// arrive with the screens they open — Stage 3. Rendering them now would be a
-/// control with nowhere to go.
+/// open Synced Text (§7) as a sheet. Both pills open the same screen
+/// deliberately: §4's inventory lists exactly one reading screen, and §2.3
+/// records that tafsir content does not exist — so it shows translation and
+/// does not pretend otherwise, which is what keeps card 2's promise true.
 struct NowPlayingView: View {
     @ObservedObject var env: AppEnvironment
     @Environment(\.dismiss) private var dismiss
@@ -41,6 +43,21 @@ struct NowPlayingView: View {
         }
         .background(Theme.bgPrimary)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: readingBinding) {
+            ReadingView(env: env)
+                .presentationBackground(Theme.bgPrimary)
+        }
+    }
+
+    /// `isReading` is `private(set)` on the environment — presentation state
+    /// changes only through `openReading`/`closeReading`, so the sheet's
+    /// binding is written by hand rather than as `$env.isReading`, which
+    /// could not be formed against a private setter anyway.
+    private var readingBinding: Binding<Bool> {
+        Binding(
+            get: { env.isReading },
+            set: { isShowing in if !isShowing { env.closeReading() } }
+        )
     }
 
     // MARK: - Top navigation (overlay)
@@ -233,49 +250,69 @@ struct NowPlayingView: View {
 
     private var recitationCard: some View {
         GlassCard {
-            HStack(spacing: Theme.spacingMd) {
-                cardIcon("doc.text")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Quran text recitation")
-                        .font(Theme.cardTitle)
-                        .foregroundStyle(Theme.textPrimary)
-                    Text("Synced with the current recitation")
-                        .font(Theme.cardSubtitle)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    private var meaningCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: Theme.spacingSm) {
+            VStack(alignment: .leading, spacing: Theme.spacingMd) {
                 HStack(spacing: Theme.spacingMd) {
-                    cardIcon("bubble.left.and.text.bubble.right")
+                    cardIcon("doc.text")
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Meaning and Tafsir")
+                        Text("Quran text recitation")
                             .font(Theme.cardTitle)
                             .foregroundStyle(Theme.textPrimary)
-                        Text(meaningSubtitle)
+                        Text("Synced with the current recitation")
                             .font(Theme.cardSubtitle)
                             .foregroundStyle(Theme.textSecondary)
                     }
                     Spacer(minLength: 0)
                 }
 
-                if !translationPreview.isEmpty {
-                    Text(translationPreview)
-                        .font(Theme.translation)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                openReadingPill(title: "Open synced text")
+            }
+        }
+    }
+
+    private var meaningCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: Theme.spacingMd) {
+                VStack(alignment: .leading, spacing: Theme.spacingSm) {
+                    HStack(spacing: Theme.spacingMd) {
+                        cardIcon("bubble.left.and.text.bubble.right")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Meaning and Tafsir")
+                                .font(Theme.cardTitle)
+                                .foregroundStyle(Theme.textPrimary)
+                            Text(meaningSubtitle)
+                                .font(Theme.cardSubtitle)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    if !translationPreview.isEmpty {
+                        Text(translationPreview)
+                            .font(Theme.translation)
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Text("\(translationLines.count) meaning verses available")
+                        .font(Theme.timestamp)
+                        .foregroundStyle(Theme.textSecondary)
                 }
 
-                Text("\(translationLines.count) meaning verses available")
-                    .font(Theme.timestamp)
-                    .foregroundStyle(Theme.textSecondary)
+                openReadingPill(title: "Open meaning and tafsir")
             }
+        }
+    }
+
+    /// §6 spells both pills out verbatim and points them at the same
+    /// destination — one reading screen, carrying the translation under each
+    /// ayah. `PillLabel` draws the chevron because these are rows that go
+    /// somewhere but carry no leading icon of their own.
+    private func openReadingPill(title: String) -> some View {
+        Button {
+            env.openReading()
+        } label: {
+            PillLabel(title: title, showsChevron: true)
         }
     }
 

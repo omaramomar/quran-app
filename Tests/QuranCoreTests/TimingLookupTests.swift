@@ -86,6 +86,21 @@ final class TimingLookupTests: XCTestCase {
         XCTAssertNil(TimingLookup.wordIndex(atMs: 10, segments: []))
     }
 
+    func testWordIndexResolvesDuplicatedNumbersByContainment() {
+        // 19 appears twice (1200–1600 in the first pass, 2400–2800 in the
+        // second), as it does mid-ayah in 2:235. Matching by containment
+        // means both occurrences resolve; a lookup that keyed on the word
+        // number instead would find only the first and leave the restarted
+        // run of the ayah unhighlighted.
+        XCTAssertEqual(
+            TimingLookup.wordIndex(atMs: 1400, segments: Fixtures.restartingSegments), 19)
+        XCTAssertEqual(
+            TimingLookup.wordIndex(atMs: 2600, segments: Fixtures.restartingSegments), 19)
+        // Interior of the second pass, away from any boundary.
+        XCTAssertEqual(
+            TimingLookup.wordIndex(atMs: 2200, segments: Fixtures.restartingSegments), 18)
+    }
+
     func testWordIndexIgnoresMalformedSegments() {
         let malformed: [[Double]] = [[1, 0], [2, 100, 200]]
         XCTAssertEqual(TimingLookup.wordIndex(atMs: 150, segments: malformed), 2)

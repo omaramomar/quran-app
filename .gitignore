@@ -3,10 +3,13 @@
 .swiftpm/
 Package.resolved
 
-# Xcode / generated project (XcodeGen regenerates this in CI)
+# Xcode / generated project (XcodeGen regenerates these in CI)
 *.xcodeproj
 *.xcworkspace
 App/Info.plist
+Widget/Info.plist
+App/QuranPlayer.entitlements
+Widget/QuranWidget.entitlements
 DerivedData/
 build/
 Payload/

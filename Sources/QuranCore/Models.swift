@@ -62,3 +62,22 @@ public struct SurahTimings: Codable, Hashable, Sendable {
         return max(0, last[1] - first[0])
     }
 }
+
+/// Word-level timings for the **one** reciter whose segments ship in the bundle.
+///
+/// Spec §2.2: every reciter would be ~30 MB, over the whole payload budget on
+/// its own, so only the default reciter is bundled and the rest fall back to
+/// ayah-level highlight. `reciter` is stored in the file rather than assumed,
+/// so the loader can refuse a mismatch instead of showing another reciter's
+/// word boundaries against a different recitation.
+public struct WordSegments: Codable, Hashable, Sendable {
+    /// The reciter these boundaries belong to.
+    public let reciter: Int
+    /// Chapter id → per-ayah `[[word, fromMs, toMs]]`, **0-based**: index 0 is ayah 1.
+    public let chapters: [Int: [[[Double]]]]
+
+    public init(reciter: Int, chapters: [Int: [[[Double]]]]) {
+        self.reciter = reciter
+        self.chapters = chapters
+    }
+}

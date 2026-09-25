@@ -51,9 +51,22 @@ targets:
         type: folder
         buildPhase: resources
 
+      # Compiled into both this target and the widget: one definition of the
+      # suite name and of the snapshot, so the two sides of the boundary cannot
+      # drift into writing different keys.
+      - path: Shared
+
     dependencies:
       - package: QuranCore
         product: QuranCore
+      - target: QuranWidget
+        embed: true
+
+    entitlements:
+      path: App/QuranPlayer.entitlements
+      properties:
+        "com.apple.security.application-groups":
+          - group.com.quranplayer
 
     info:
       path: App/Info.plist
@@ -91,6 +104,16 @@ targets:
         # maintain and no asset to keep in sync with the design.
         UILaunchScreen: {}
 
+        # The widget's only action is `quranplayer://play`. `onOpenURL` is the
+        # *receiver*; iOS will not deliver a custom scheme to an app that has
+        # not declared it here, so without this dictionary the "Back to play"
+        # tap silently does nothing (spec §9).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.quranplayer.app
+            CFBundleTypeRole: Editor
+            CFBundleURLSchemes:
+              - quranplayer
+
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.quranplayer.app
@@ -111,6 +134,85 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: NO
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
         ENABLE_PREVIEWS: YES
+
+  # Spec §9: home-screen and lock-screen widgets.
+  #
+  # The extension is a second *target*, not a second package: it compiles
+  # Widget/ plus the two files it shares with the app (Design/Theme.swift for
+  # one design system, Shared/ for one snapshot format). It deliberately does
+  # NOT take the QuranData folder reference — 6.7 MB duplicated into a second
+  # bundle so a widget can print a surah name — only the 19 KB name tables.
+  #
+  # `GENERATE_INFOPLIST_FILE: NO` + `info.properties` mirrors the app target
+  # exactly: XcodeGen writes Widget/Info.plist at generate time, so it is
+  # gitignored like App/Info.plist and can never drift from this file.
+  #
+  # The extension point identifier is what makes this a WidgetKit extension
+  # rather than a generic app extension; without it the widget never appears
+  # in the gallery.
+  QuranWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+      - path: App/Design/Theme.swift
+
+      # Only the two name tables — 19 KB. Added as individual files rather
+      # than the QuranData folder reference, because that would put the whole
+      # 6.7 MB dataset into a second bundle so a widget could print a surah
+      # name. Flattened to the bundle root by the resources phase, which is
+      # the layout `WidgetCatalog.load` probes first.
+      - path: QuranData/chapters.json
+        buildPhase: resources
+      - path: QuranData/reciters.json
+        buildPhase: resources
+
+    dependencies:
+      - package: QuranCore
+        product: QuranCore
+
+    entitlements:
+      path: Widget/QuranWidget.entitlements
+      properties:
+        "com.apple.security.application-groups":
+          - group.com.quranplayer
+
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleDisplayName: Quran Player
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: XPC!
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+    settings:
+      base:
+        # An embedded extension's bundle ID must be prefixed by its container's
+        # (`com.quranplayer.app`), or ValidateEmbeddedBinary rejects the pair —
+        # and since the CI build tolerates a soft failure, that rejection would
+        # surface only as "the app was not produced".
+        PRODUCT_BUNDLE_IDENTIFIER: com.quranplayer.app.widget
+        PRODUCT_NAME: QuranWidget
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Widget/Info.plist
+        # An extension is never launched directly, so it must not be installed
+        # on its own or archived as a standalone product.
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_IDENTITY: ""
+        SWIFT_EMIT_LOC_STRINGS: NO
 
 schemes:
   # Explicit because xcodebuild -scheme requires a *shared* scheme to exist

@@ -42,6 +42,9 @@ struct PillLabel: View {
     let title: String
     var systemImage: String?
     var trailingText: String?
+    /// Shows the chevron even with no leading icon or trailing value — the
+    /// Now Playing card pills are rows that go somewhere but carry neither.
+    var showsChevron: Bool = false
 
     var body: some View {
         HStack(spacing: Theme.spacingSm) {
@@ -57,7 +60,7 @@ struct PillLabel: View {
                     .font(Theme.surahMeta)
                     .foregroundStyle(Theme.textSecondary)
             }
-            if systemImage != nil || trailingText != nil {
+            if systemImage != nil || trailingText != nil || showsChevron {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
@@ -415,4 +418,73 @@ struct ScreenBackground: ViewModifier {
 
 extension View {
     func screenBackground() -> some View { modifier(ScreenBackground()) }
+}
+
+// MARK: - Circular icon button (spec §7, Synced Text's four corners)
+
+/// The translucent circle the spec's top navigation is built from: back
+/// chevron, share, `AA`, and the A−/A+ size stepper all wear the same face
+/// so the four corners read as one set of controls.
+///
+/// A glyph *or* a short text label, never both — `A−` and `A+` are text,
+/// the rest are SF Symbols. The glyph is sized here, against
+/// `controlDiameter`, so no screen picks its own.
+struct CircleIconButton: View {
+    var systemImage: String?
+    var text: String?
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: Theme.controlDiameter * 0.4, weight: .semibold))
+                } else if let text {
+                    Text(text)
+                        .font(Theme.cardTitle)
+                }
+            }
+            .frame(width: Theme.controlDiameter, height: Theme.controlDiameter)
+            .foregroundStyle(Theme.textPrimary)
+            .background(
+                Circle().fill(Theme.iconBackground)
+            )
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressableCircleStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Ayah medallion (spec §7)
+
+/// The small verse-number disc leading each recited ayah.
+///
+/// Deliberately quiet (`textSecondary`, hairline stroke): the Arabic is the
+/// content and the number is a position marker. It brightens when the row is
+/// the ayah being recited, which is the only state it has.
+struct AyahMedallion: View {
+    /// Disc diameter. One value, because two sizes would make the numbers
+    /// look like a different component between rows.
+    static let diameter: CGFloat = 28
+
+    let number: Int
+    var isCurrent = false
+
+    var body: some View {
+        Text("\(number)")
+            .font(Theme.surahMeta)
+            .monospacedDigit()
+            .foregroundStyle(isCurrent ? Theme.textPrimary : Theme.textSecondary)
+            .frame(width: Self.diameter, height: Self.diameter)
+            .background(
+                Circle().stroke(
+                    isCurrent ? Theme.textSecondary : Theme.hairline,
+                    lineWidth: 1
+                )
+            )
+            .accessibilityHidden(true)
+    }
 }
