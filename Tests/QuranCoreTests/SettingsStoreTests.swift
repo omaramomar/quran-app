@@ -208,4 +208,64 @@ final class SettingsStoreTests: XCTestCase {
         let sanitized = SettingsStore.sanitized(settings, reciterIDs: [], chapterIDs: [])
         XCTAssertEqual(sanitized.favoriteReciterIDs, [2, 5])
     }
+
+    // MARK: khatma target
+
+    func testKhatmaTargetDefaultsToNil() {
+        // "Not chosen" — the Home card resolves nil to the active reciter's
+        // full mushaf duration at read time.
+        XCTAssertNil(SettingsStore.default.khatmaTargetSeconds)
+        XCTAssertNil(Settings().khatmaTargetSeconds)
+    }
+
+    func testKhatmaTargetSurvivesSaveThenLoad() throws {
+        var settings = SettingsStore.default
+        settings.khatmaTargetSeconds = 7 * 24 * 3600
+        try SettingsStore.save(settings, to: fileURL)
+        XCTAssertEqual(SettingsStore.load(from: fileURL).khatmaTargetSeconds, 7 * 24 * 3600)
+    }
+
+    func testSettingsWrittenBeforeStage4DecodeWithNoKhatmaTarget() throws {
+        // A settings.json from Stage 2 has no khatmaTargetSeconds key. The
+        // property is a `var` optional with no custom `init(from:)`, so the
+        // synthesized Decodable decodes an absent key as nil instead of
+        // failing — and a failed decode would silently drop every other
+        // stored choice back to defaults.
+        let stage2 = "{\"favoriteReciterIDs\":[3],\"reciterID\":4,\"rate\":1.25,"
+            + "\"repeatMode\":\"chapter\",\"resumeChapter\":67,\"resumeMs\":45000,"
+            + "\"textSize\":32}"
+        try XCTUnwrap(stage2.data(using: .utf8)).write(to: fileURL)
+
+        let loaded = SettingsStore.load(from: fileURL)
+        XCTAssertNil(loaded.khatmaTargetSeconds)
+        // Proves the file was actually decoded rather than replaced by defaults.
+        XCTAssertEqual(loaded.reciterID, 4)
+        XCTAssertEqual(loaded.rate, 1.25)
+        XCTAssertEqual(loaded.repeatMode, .chapter)
+        XCTAssertEqual(loaded.textSize, 32)
+        XCTAssertEqual(loaded.resumeChapter, 67)
+        XCTAssertEqual(loaded.favoriteReciterIDs, [3])
+    }
+
+    func testSanitizeClearsNonPositiveKhatmaTargetsOnly() {
+        // Zero would divide by zero and a negative target is nonsense; both
+        // mean "not chosen". A value the user chose is left untouched.
+        var settings = SettingsStore.default
+
+        settings.khatmaTargetSeconds = 0
+        XCTAssertNil(
+            SettingsStore.sanitized(settings, reciterIDs: [2], chapterIDs: [1]).khatmaTargetSeconds
+        )
+
+        settings.khatmaTargetSeconds = -300
+        XCTAssertNil(
+            SettingsStore.sanitized(settings, reciterIDs: [2], chapterIDs: [1]).khatmaTargetSeconds
+        )
+
+        settings.khatmaTargetSeconds = 86_400
+        XCTAssertEqual(
+            SettingsStore.sanitized(settings, reciterIDs: [2], chapterIDs: [1]).khatmaTargetSeconds,
+            86_400
+        )
+    }
 }

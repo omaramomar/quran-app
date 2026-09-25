@@ -20,8 +20,7 @@ struct SettingsView: View {
 
                 textSizeSection
 
-                // The reference's Activity row is not drawn — Activity is a
-                // later stage, and a row with no destination is a dead end.
+                activityRow
 
                 aboutSection
             }
@@ -153,6 +152,19 @@ struct SettingsView: View {
     /// it, in which case the preview is dropped rather than faked.
     private var previewAyah: String {
         env.loader.ayahText(chapter: 1, ayah: 1)
+    }
+
+    // MARK: - Activity
+
+    /// Spec §4: "Settings — shell only … Activity is reached from this tab."
+    /// So the reference's row is a push inside the Settings stack (plan D2) —
+    /// no fourth tab, and no GlassCard around it because a link has no state
+    /// of its own to show. The pill face is the one Home already uses for
+    /// "All surahs", which is what keeps the two entry rows one component.
+    private var activityRow: some View {
+        NavigationLink(value: Route.activity) {
+            PillLabel(title: "Activity", systemImage: "chart.bar.fill")
+        }
     }
 
     // MARK: - About

@@ -20,6 +20,13 @@ struct HomeView: View {
     @State private var chosenTime = Calendar.current
         .date(byAdding: .hour, value: 1, to: Date()) ?? Date()
 
+    /// Khatma goal editing (plan D1): whether the editor sheet is up, and the
+    /// whole-hour seed its stepper opens on. The seed is rewritten from the
+    /// resolved target every time the sheet opens, so it can never carry a
+    /// stale reciter's length into a new one.
+    @State private var showingGoalEditor = false
+    @State private var goalHours = 1
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spacingSection) {
@@ -245,10 +252,10 @@ struct HomeView: View {
     /// at eight. With no history it degrades to the first eight in bundle
     /// order, which is a fine quick-access row rather than a misleading claim.
     private var popularRecitersList: [Reciter] {
-        var secondsByReciter: [Int: Int] = [:]
-        for entry in env.history.log {
-            secondsByReciter[entry.reciter, default: 0] += entry.seconds
-        }
+        // One definition of "seconds by reciter" (spec §3.6: all queries read
+        // from the same store) — the fold used to live here, one line away
+        // from the Activity screen asking the same question.
+        let secondsByReciter = env.history.secondsByReciter()
         return env.loader.reciters
             .enumerated()
             .map { (index, reciter) in
@@ -330,12 +337,22 @@ struct HomeView: View {
     // MARK: - Khatma progress
 
     private var khatmaCard: some View {
-        // The default target is the whole mushaf of the active reciter, which
-        // works before the user has chosen anything (plan §6) — target editing
-        // arrives with the rest of Stage 4.
-        let target = env.loader.totalDurationMs(reciter: env.settings.reciterID) / 1000
-        let percent = env.history.khatmaPercent(seconds: env.history.totalSeconds(),
-                                                target: target)
+        // One definition of 100%: a stored goal when there is one, the active
+        // reciter's full mushaf otherwise. The card, the bar and the editor's
+        // seed all derive from this one `target`, so none of them can measure
+        // against a different denominator than the others.
+        let target = env.history.khatmaTargetSeconds(
+            stored: env.settings.khatmaTargetSeconds,
+            reciterTotalSeconds: env.loader.totalDurationMs(reciter: env.settings.reciterID) / 1000
+        )
+        let percent = env.history.khatmaPercent(target: target)
+        // Plan D1: a goal *below* the mushaf would otherwise read "Khatma
+        // progress 100%" while the Quran is unfinished — a quiet lie. The
+        // card therefore names itself after whichever target it is actually
+        // measuring against, and never claims a khatma when the number is a
+        // personal goal.
+        let isGoal = env.settings.khatmaTargetSeconds != nil
+
         return GlassCard {
             VStack(alignment: .leading, spacing: Theme.spacingMd) {
                 HStack(spacing: Theme.spacingMd) {
@@ -344,10 +361,11 @@ struct HomeView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .frame(width: 26, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Khatma progress")
+                        Text(isGoal ? "Listening goal" : "Khatma progress")
                             .font(Theme.cardTitle)
                             .foregroundStyle(Theme.textPrimary)
-                        Text("Full mushaf • \(TimeFormat.clock(seconds: target))")
+                        Text(isGoal ? "Goal • \(TimeFormat.clock(seconds: target))"
+                                    : "Full mushaf • \(TimeFormat.clock(seconds: target))")
                             .font(Theme.cardSubtitle)
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -356,14 +374,31 @@ struct HomeView: View {
                         .font(Theme.metric)
                         .foregroundStyle(Theme.textPrimary)
                         .monospacedDigit()
+                    // The edit affordance has to clear 44pt without costing
+                    // the percentage its space, so it wears the app's standard
+                    // 48pt circle rather than a bare glyph that would sit
+                    // inside the text as an untargetable pencil.
+                    CircleIconButton(
+                        systemImage: "pencil",
+                        label: isGoal ? "Edit listening goal" : "Set a listening goal"
+                    ) {
+                        goalHours = nearestHours(target)
+                        showingGoalEditor = true
+                    }
                 }
 
-                progressBar(percent)
+                progressBar(percent, isGoal: isGoal)
             }
+        }
+        .sheet(isPresented: $showingGoalEditor) {
+            NavigationStack {
+                KhatmaGoalEditor(env: env, hours: goalHours)
+            }
+            .presentationBackground(Theme.bgPrimary)
         }
     }
 
-    private func progressBar(_ percent: Int) -> some View {
+    private func progressBar(_ percent: Int, isGoal: Bool) -> some View {
         GeometryReader { proxy in
             let width = proxy.size.width * CGFloat(percent) / 100
             ZStack(alignment: .leading) {
@@ -373,7 +408,106 @@ struct HomeView: View {
         }
         .frame(height: 6)
         .accessibilityElement()
-        .accessibilityLabel("Khatma progress")
-        .accessibilityValue("\(percent) percent of the full mushaf")
+        .accessibilityLabel(isGoal ? "Listening goal" : "Khatma progress")
+        .accessibilityValue("\(percent) percent of \(isGoal ? "the goal" : "the full mushaf")")
+    }
+
+    /// The whole-hour seed the editor's stepper opens on (plan D1: hours,
+    /// 1...999). A stored goal is always whole hours and comes back exact;
+    /// `nil` resolves to the mushaf, whose length is not a whole number of
+    /// hours — so the seed is the *nearest* hour, the closest stand the
+    /// control can offer. Nothing is written until the user actually steps,
+    /// so opening and dismissing the sheet leaves the target untouched.
+    private func nearestHours(_ seconds: Int) -> Int {
+        min(999, max(1, Int((Double(seconds) / 3600).rounded())))
+    }
+}
+
+// MARK: - Listening goal editor (plan D1)
+
+/// The sheet that edits `Settings.khatmaTargetSeconds`.
+///
+/// One wart, documented rather than hidden: a stored goal is **pinned in
+/// seconds at the moment it is written**, so it does not follow a reciter
+/// change afterwards — the recitation the user chose when they set it stays
+/// the length being measured. `nil` always resolves to the active reciter's
+/// mushaf at read time, which is exactly why "Use full mushaf" writes `nil`
+/// and why `nil` stays the default.
+///
+/// Every write goes through `env.update` — the sanctioned settings mutation
+/// path, which sanitises, persists, and notifies the engine in one place, so
+/// a step cannot land on screen but not on disk.
+private struct KhatmaGoalEditor: View {
+    @ObservedObject var env: AppEnvironment
+    @Environment(\.dismiss) private var dismiss
+
+    /// Whole hours, seeded by Home from the resolved target the moment the
+    /// sheet opens.
+    @State private var hours: Int
+
+    init(env: AppEnvironment, hours: Int) {
+        self.env = env
+        _hours = State(initialValue: hours)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spacingSection) {
+            Text("How much listening counts as finished.")
+                .font(Theme.cardSubtitle)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Stepper(value: hoursBinding, in: 1...999) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Goal length")
+                        .font(Theme.cardTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(TimeFormat.clock(seconds: hours * 3600))
+                        .font(Theme.cardSubtitle)
+                        .foregroundStyle(Theme.textSecondary)
+                        .monospacedDigit()
+                }
+            }
+            .tint(Theme.accent)
+            .accessibilityLabel("Goal length in hours")
+
+            Button {
+                env.update { $0.khatmaTargetSeconds = nil }
+                dismiss()
+            } label: {
+                Text("Use full mushaf")
+                    .font(Theme.cardTitle)
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, Theme.pillInset)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule(style: .continuous).fill(Theme.pillBackground))
+                    .contentShape(Capsule(style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Follows whichever reciter is active")
+
+            Spacer()
+        }
+        .padding(.horizontal, Theme.spacingScreen)
+        .padding(.top, Theme.spacingSection)
+        .padding(.bottom, Theme.spacingSection)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .navigationTitle("Listening goal")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+    }
+
+    private var hoursBinding: Binding<Int> {
+        Binding(
+            get: { hours },
+            set: { next in
+                hours = next
+                env.update { $0.khatmaTargetSeconds = next * 3600 }
+            }
+        )
     }
 }

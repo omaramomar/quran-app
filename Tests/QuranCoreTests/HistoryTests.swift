@@ -175,4 +175,75 @@ final class HistoryTests: XCTestCase {
         ]
         XCTAssertEqual(History.recent(log, limit: 2).map(\.chapter), [7, 2])
     }
+
+    // MARK: Activity ranking (spec 4: Most Listened chart + ranked surahs)
+
+    func testSecondsByReciterAggregatesAndSkipsTheUnknownSentinel() {
+        let log = [
+            History.Entry(day: day(2026, 9, 25), chapter: 36, seconds: 100, reciter: 2),
+            History.Entry(day: day(2026, 9, 25), chapter: 1, seconds: 50, reciter: 2),
+            History.Entry(day: day(2026, 9, 25), chapter: 2, seconds: 40, reciter: 4),
+            // reciter 0 is "unknown / predates the field": charting it would
+            // draw a bar for a reciter nobody can name, so it is dropped.
+            History.Entry(day: day(2026, 9, 25), chapter: 3, seconds: 999),
+        ]
+        XCTAssertEqual(History.secondsByReciter(in: log), [2: 150, 4: 40])
+        XCTAssertEqual(History.secondsByReciter(in: []), [:])
+    }
+
+    func testTopChaptersRanksBySecondsThenChapterId() {
+        let log = [
+            History.Entry(day: day(2026, 9, 20), chapter: 2, seconds: 100),
+            History.Entry(day: day(2026, 9, 21), chapter: 1, seconds: 100),
+            History.Entry(day: day(2026, 9, 22), chapter: 36, seconds: 500),
+            History.Entry(day: day(2026, 9, 23), chapter: 55, seconds: 10),
+        ]
+        let top = History.topChapters(limit: 3, in: log)
+        // 36 leads; the 100-second tie between 1 and 2 resolves to mushaf
+        // order regardless of dictionary iteration order.
+        XCTAssertEqual(top.map(\.chapter), [36, 1, 2])
+        XCTAssertEqual(top.map(\.seconds), [500, 100, 100])
+    }
+
+    func testTopChaptersOmitsZeroSecondsAndTreatsNonPositiveLimitAsEmpty() {
+        let log = [
+            History.Entry(day: day(2026, 9, 25), chapter: 1, seconds: 0),
+            History.Entry(day: day(2026, 9, 25), chapter: 2, seconds: 30),
+        ]
+        XCTAssertEqual(History.topChapters(limit: 5, in: log).map(\.chapter), [2])
+        XCTAssertTrue(History.topChapters(limit: 0, in: log).isEmpty)
+        XCTAssertTrue(History.topChapters(limit: -1, in: log).isEmpty)
+        XCTAssertTrue(History.topChapters(limit: 3, in: []).isEmpty)
+    }
+
+    func testTopChaptersCountsUnknownReciterEntries() {
+        // Unlike the reciter chart, chapter totals include reciter == 0 —
+        // a chapter total is a chapter total regardless of who recited, and
+        // it must agree with secondsByChapter.
+        let log = [
+            History.Entry(day: day(2026, 9, 25), chapter: 36, seconds: 100),
+            History.Entry(day: day(2026, 9, 25), chapter: 2, seconds: 60, reciter: 4),
+        ]
+        let top = History.topChapters(limit: 2, in: log)
+        XCTAssertEqual(top.map(\.chapter), [36, 2])
+        XCTAssertEqual(top[0].seconds, History.seconds(for: 36, in: log))
+        XCTAssertEqual(top[0].seconds, History.secondsByChapter(in: log)[36])
+    }
+
+    func testTopRecitersRanksBySecondsThenReciterId() {
+        let log = [
+            History.Entry(day: day(2026, 9, 20), chapter: 2, seconds: 100, reciter: 7),
+            History.Entry(day: day(2026, 9, 21), chapter: 1, seconds: 100, reciter: 3),
+            History.Entry(day: day(2026, 9, 22), chapter: 36, seconds: 500, reciter: 9),
+            // More seconds than anyone, but reciter 0 must still never rank —
+            // it would surface a phantom bar at the top of the chart.
+            History.Entry(day: day(2026, 9, 23), chapter: 4, seconds: 700),
+        ]
+        let top = History.topReciters(limit: 3, in: log)
+        XCTAssertEqual(top.map(\.reciter), [9, 3, 7])
+        XCTAssertEqual(top.map(\.seconds), [500, 100, 100])
+        XCTAssertTrue(top.allSatisfy { $0.reciter != 0 })
+        XCTAssertTrue(History.topReciters(limit: 0, in: log).isEmpty)
+        XCTAssertTrue(History.topReciters(limit: -1, in: log).isEmpty)
+    }
 }

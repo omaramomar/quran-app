@@ -148,6 +148,61 @@ public enum History {
         return out
     }
 
+    /// Seconds listened per reciter id — the source of Activity's
+    /// "Most Listened" bar chart (spec 4).
+    ///
+    /// Entries with `reciter == 0` are skipped: that is the documented
+    /// "unknown / predates the field" sentinel on `Entry`, and a bar for it
+    /// would be a reciter nobody can name.
+    public static func secondsByReciter(in log: [Entry]) -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        for entry in log where entry.reciter != 0 {
+            out[entry.reciter, default: 0] += entry.seconds
+        }
+        return out
+    }
+
+    /// The `limit` most-listened chapters, ranked — Activity's
+    /// "Most Listened Surahs" list (spec 4).
+    ///
+    /// Order: seconds descending, then chapter id ascending, so two surahs
+    /// listened for exactly the same time always come back in mushaf order
+    /// rather than in whatever order the dictionary happened to yield.
+    ///
+    /// Unlike `secondsByReciter`, entries with `reciter == 0` **are**
+    /// counted: a chapter total is a chapter total regardless of who
+    /// recited, and this must agree with `secondsByChapter(in:)`.
+    /// A chapter whose total is 0 seconds is omitted — a zero-length bar
+    /// carries no information in a ranked list.
+    public static func topChapters(limit: Int, in log: [Entry]) -> [(chapter: Int, seconds: Int)] {
+        guard limit > 0 else { return [] }
+        return secondsByChapter(in: log)
+            .filter { $0.value > 0 }
+            .sorted { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
+            }
+            .prefix(limit)
+            .map { (chapter: $0.key, seconds: $0.value) }
+    }
+
+    /// The `limit` most-listened reciters, same ranking rule as
+    /// `topChapters` but keyed by reciter id — Activity's "Most Listened"
+    /// bar chart (spec 4).
+    ///
+    /// `reciter == 0` never appears here: `secondsByReciter` drops it at the
+    /// source, and a total of 0 seconds is omitted for the same reason as in
+    /// `topChapters`.
+    public static func topReciters(limit: Int, in log: [Entry]) -> [(reciter: Int, seconds: Int)] {
+        guard limit > 0 else { return [] }
+        return secondsByReciter(in: log)
+            .filter { $0.value > 0 }
+            .sorted { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
+            }
+            .prefix(limit)
+            .map { (reciter: $0.key, seconds: $0.value) }
+    }
+
     /// Distinct chapters ordered by when they were last heard, most recent
     /// first, with `seconds` aggregated across every sitting of that chapter.
     ///

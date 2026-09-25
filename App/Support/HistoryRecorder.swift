@@ -189,6 +189,34 @@ final class HistoryRecorder: ObservableObject {
         History.khatmaPercent(seconds: totalSeconds(), target: target)
     }
 
+    /// The target 100% is measured against: a stored goal if there is one,
+    /// the active reciter's full mushaf otherwise.
+    ///
+    /// `nil` in settings means "the active reciter's mushaf", resolved here so
+    /// Home and Activity can never disagree about what 100% means. The stored
+    /// value is passed in rather than read — settings belong to
+    /// `AppEnvironment` — so the *rule* still has exactly one home even though
+    /// the state lives somewhere else.
+    func khatmaTargetSeconds(stored: Int?, reciterTotalSeconds: Int) -> Int {
+        stored ?? reciterTotalSeconds
+    }
+
+    /// Consecutive days through today. The recorder's own calendar is passed
+    /// so a day boundary is drawn the same way here as it was when the entry
+    /// was written, rather than trusting the default the Core function would
+    /// otherwise pick.
+    func streak() -> Int { History.streak(log: log, today: Date(), calendar: calendar) }
+
+    func secondsByReciter() -> [Int: Int] { History.secondsByReciter(in: log) }
+
+    func topReciters(limit: Int) -> [(reciter: Int, seconds: Int)] {
+        History.topReciters(limit: limit, in: log)
+    }
+
+    func topChapters(limit: Int) -> [(chapter: Int, seconds: Int)] {
+        History.topChapters(limit: limit, in: log)
+    }
+
     /// Every chapter that has reached the *Listed* threshold.
     ///
     /// The threshold's denominator is the active reciter's length, but the

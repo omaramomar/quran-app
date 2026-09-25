@@ -9,6 +9,7 @@ import SwiftUI
 enum Route: Hashable {
     case reciterDetail(Int)
     case allSurahs
+    case activity
 }
 
 /// The three tabs plus the persistent mini-player (spec §4, §8).
@@ -52,6 +53,8 @@ struct RootView: View {
                         ReciterDetailView(env: env, reciterID: id)
                     case .allSurahs:
                         AllSurahsView(env: env)
+                    case .activity:
+                        ActivityView(env: env)
                     }
                 }
         }

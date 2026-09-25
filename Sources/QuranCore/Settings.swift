@@ -26,6 +26,11 @@ public struct Settings: Codable, Equatable, Sendable {
     /// a screen of its own (spec 4) — so it belongs with the rest of the
     /// persisted user intent rather than in a side store of its own.
     public var favoriteReciterIDs: [Int]
+    /// Khatma target in seconds. `nil` means "not chosen", which resolves to
+    /// the active reciter's full mushaf duration at read time — so a fresh
+    /// install shows a sensible percentage before the user has configured
+    /// anything.
+    public var khatmaTargetSeconds: Int?
 
     public init(reciterID: Int = 0,
                 rate: Double = 1.0,
@@ -35,7 +40,8 @@ public struct Settings: Codable, Equatable, Sendable {
                 sleepDeadline: Date? = nil,
                 resumeChapter: Int = 1,
                 resumeMs: Int = 0,
-                favoriteReciterIDs: [Int] = []) {
+                favoriteReciterIDs: [Int] = [],
+                khatmaTargetSeconds: Int? = nil) {
         self.reciterID = reciterID
         self.rate = rate
         self.repeatMode = repeatMode
@@ -45,6 +51,7 @@ public struct Settings: Codable, Equatable, Sendable {
         self.resumeChapter = resumeChapter
         self.resumeMs = resumeMs
         self.favoriteReciterIDs = favoriteReciterIDs
+        self.khatmaTargetSeconds = khatmaTargetSeconds
     }
 }
 
@@ -132,6 +139,13 @@ public enum SettingsStore {
 
         if let minutes = out.sleepMinutes, minutes <= 0 {
             out.sleepMinutes = nil
+        }
+        // A khatma target of zero would divide by zero and a negative one is
+        // nonsense; both mean "not chosen", which resolves to the active
+        // reciter's mushaf duration at read time. A positive value the user
+        // chose is left exactly as written.
+        if let target = out.khatmaTargetSeconds, target <= 0 {
+            out.khatmaTargetSeconds = nil
         }
         // A deadline that has already passed belongs to a session that is
         // over; carrying it into the next launch would fire immediately.
