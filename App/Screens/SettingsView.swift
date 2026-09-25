@@ -5,9 +5,9 @@ import SwiftUI
 ///
 /// Four sections render because each one does something today: choosing the
 /// reciter, choosing the playback speed, choosing the Arabic reading size,
-/// and stating what the app is and where its data came from. Two reference
-/// rows are deliberately absent and commented in place — see the notes in
-/// `body`.
+/// and stating what the app is and where its data came from. Spec §4 says
+/// Activity is reached from this tab, so its row sits here rather than in
+/// the tab bar.
 struct SettingsView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -165,6 +165,7 @@ struct SettingsView: View {
         NavigationLink(value: Route.activity) {
             PillLabel(title: "Activity", systemImage: "chart.bar.fill")
         }
+        .accessibilityHint("Opens your listening statistics")
     }
 
     // MARK: - About

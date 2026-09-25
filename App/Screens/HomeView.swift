@@ -374,6 +374,10 @@ struct HomeView: View {
                         .font(Theme.metric)
                         .foregroundStyle(Theme.textPrimary)
                         .monospacedDigit()
+                        // At 320pt (SE) the texts either side of this shrink;
+                        // "100%" has no break point, so it wins the space and
+                        // the title/subtitle absorb it by wrapping instead.
+                        .layoutPriority(1)
                     // The edit affordance has to clear 44pt without costing
                     // the percentage its space, so it wears the app's standard
                     // 48pt circle rather than a bare glyph that would sit

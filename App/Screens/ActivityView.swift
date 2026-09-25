@@ -17,7 +17,7 @@ struct ActivityView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spacingSection) {
-                if total == 0 {
+                if total <= 0 {
                     emptyState
                 } else {
                     statCards(total: total)
@@ -184,7 +184,9 @@ struct ActivityView: View {
     /// count sits in the middle because `{n}/114` *is* the number (spec §4);
     /// the arc only says how far from the full mushaf that count is.
     private func progressRing(listed: Int, total: Int) -> some View {
-        let fraction = total > 0 ? Double(listed) / Double(total) : 0.0
+        // `trim` is only defined over 0...1, so a chapter id the timings file
+        // outlived can never push the arc past the full circle.
+        let fraction = total > 0 ? min(1.0, Double(listed) / Double(total)) : 0.0
         return ZStack {
             Circle()
                 .stroke(Theme.trackRemaining, lineWidth: Theme.scrubberElapsed)
@@ -259,13 +261,14 @@ struct ActivityView: View {
 
     // MARK: - Data
 
-    /// A logged reciter id the bundle no longer carries (one dropped for
-    /// always 404ing, say) still holds real seconds, so its bar stays — a row
-    /// with an honest fallback name beats a chart that silently loses time.
+    /// An id the bundle no longer names still gets a row rather than a gap.
     private func surahName(_ id: Int) -> String {
         env.loader.surah(id)?.nameSimple ?? "Surah \(id)"
     }
 
+    /// A logged reciter id the bundle no longer carries (one dropped for
+    /// always 404ing, say) still holds real seconds, so its bar stays — a row
+    /// with an honest fallback name beats a chart that silently loses time.
     private var reciterStats: [ReciterStat] {
         env.history.topReciters(limit: 5).map { row in
             ReciterStat(reciter: row.reciter,
