@@ -1,0 +1,21 @@
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Xcode / generated project (XcodeGen regenerates this in CI)
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Smoke-test dataset output — the real one is QuranData/ and is committed
+QuranData-smoke/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store

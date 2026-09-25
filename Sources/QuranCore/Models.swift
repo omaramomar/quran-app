@@ -1,0 +1,64 @@
+import Foundation
+
+/// One surah, decoded from the bundled `chapters.json`.
+public struct Surah: Codable, Hashable, Sendable {
+    public let id: Int
+    public let nameSimple: String
+    public let nameArabic: String
+    public let translatedName: String
+    public let versesCount: Int
+    public let revelationPlace: String
+    public let pages: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case id, pages
+        case nameSimple = "name_simple"
+        case nameArabic = "name_arabic"
+        case translatedName = "translated_name"
+        case versesCount = "verses_count"
+        case revelationPlace = "revelation_place"
+    }
+}
+
+/// A recitation source: one reciter in one style (Murattal, Mujawwad, ...).
+public struct Reciter: Codable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let style: String?
+
+    public init(id: Int, name: String, style: String?) {
+        self.id = id
+        self.name = name
+        self.style = style
+    }
+
+    /// "Minshawi Murattal" — the label used under the surah title in Now Playing.
+    public var displayName: String {
+        guard let style, !style.isEmpty else { return name }
+        return "\(name) \(style)"
+    }
+}
+
+/// One reciter's timing map for one surah.
+///
+/// `ranges` is `[startMs, endMs]` per ayah where index 0 is ayah 1,
+/// strictly ascending, and always exactly `surah.versesCount` long.
+public struct SurahTimings: Codable, Hashable, Sendable {
+    public let ranges: [[Int]]
+    public let audioURL: String
+
+    public init(ranges: [[Int]], audioURL: String) {
+        self.ranges = ranges
+        self.audioURL = audioURL
+    }
+
+    public var ayahCount: Int { ranges.count }
+
+    /// Total length of the surah in milliseconds, computed end - start of the
+    /// whole map. Never reads the upstream `duration` field: it is negative on
+    /// many ayahs (spec 2.1).
+    public var durationMs: Int {
+        guard let first = ranges.first, let last = ranges.last else { return 0 }
+        return max(0, last[1] - first[0])
+    }
+}
