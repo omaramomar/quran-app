@@ -460,7 +460,11 @@ struct CircleIconButton: View {
 
 // MARK: - Ayah medallion (spec §7)
 
-/// The small verse-number disc leading each recited ayah.
+/// The small verse-number disc that closes each recited ayah.
+///
+/// Carried as the last item of the ayah's word flow (`AyahFlow` in
+/// `ReadingView`), so it lands where the Arabic stops — the RTL end of
+/// the ayah — rather than occupying a column of its own.
 ///
 /// Deliberately quiet (`textSecondary`, hairline stroke): the Arabic is the
 /// content and the number is a position marker. It brightens when the row is

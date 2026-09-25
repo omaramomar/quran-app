@@ -67,15 +67,14 @@ to test that `TimingLookup.ayah` does not already cover.
 | `App/Screens/SettingsView.swift` | Text size section (§4 "reciter, text size, about") |
 | `App/Support/AppEnvironment.swift` | Reading presentation state, `openReading()`, text size |
 | `App/Support/ShareCard.swift` | **New.** `UIActivityViewController` bridge |
-| `App/Design/Theme.swift` | `syncedTextSize(for:)`, `syncedLineSpacing(for:)` |
+| `App/Design/Theme.swift` | `syncedTextSize(_:)`, `syncedLineSpacing(_:)` |
 | `App/Design/Components.swift` | `CircleIconButton` (nav circles), `AyahMedallion` |
 
 **Widgets**
 
 | File | Change |
 |---|---|
-| `Widget/QuranWidget.swift` | **New.** Timeline + deep link |
-| `Widget/WidgetBundle.swift` | **New.** |
+| `Widget/QuranWidget.swift` | **New.** Timeline + deep link, plus the `@main` `QuranWidgetBundle` |
 | `project.yml` | Widget extension target, App Group, embed |
 
 ## Task 1 — Pipeline: bundle word segments for the default reciter
@@ -278,7 +277,7 @@ env.loader.wordSegmentsReciterID                              // Int?
 | `test_word_index_overlap_prefers_later_segment` | boundary → the word that began last |
 | `test_word_index_nil_outside_all_segments` | gap → `nil` |
 
-**Gate 2:** `Scripts/linux-test.sh` green — 122 existing plus the new cases.
+**Gate 2:** `Scripts/linux-test.sh` green — the cases that existed at writing plus the new ones (150 in all once the stage's review follow-ups landed).
 
 ## Task 3 — Reading view (§7) and its wiring
 
@@ -331,13 +330,13 @@ mutable, so it cannot be a stored constant.
   18...44 via `env.update { $0.textSize = … }`. The row is labelled for VoiceOver as
   "Decrease text size" / "Increase text size".
 - **Ayah rows:** `ForEach(1...verseCount)` in a `ScrollViewReader`:
-  - leading `AyahMedallion(number:ayah)` — a 28pt hairline circle with the ayah number,
-    the same medallion language as the reference, drawn in `Theme.textSecondary` and in
-    `Theme.textPrimary` when it is the current ayah
-  - the Uthmani text, `.frame(maxWidth: .infinity)` with `.multilineTextAlignment(.center)`,
-    `Theme.syncedTextSize(env.settings.textSize)`, `Theme.syncedLineSpacing(...)`
-  - the English translation beneath it in `Theme.syncedTranslation` / `textSecondary`,
-    indented to sit under the Arabic rather than under the medallion
+  - the Uthmani text as a wrapping word flow (`.frame(maxWidth: .infinity)`,
+    `Theme.syncedTextSize(textSize)`, `Theme.syncedLineSpacing(textSize)`), closing with
+    `AyahMedallion(number:ayah)` as its last item — a 28pt hairline circle with the ayah
+    number, the same medallion language as the reference, drawn in `Theme.textSecondary`
+    and in `Theme.textPrimary` when it is the current ayah
+  - the English translation beneath it in `Theme.translation` / `textSecondary`, full
+    width under the flow
   - `.id(ayah)` for `ScrollViewReader`
 - **Word highlight:** inside the current ayah's row, render the ayah as an `Atified` run
   where the active word carries `.foregroundStyle(Theme.textPrimary)` and a background
@@ -353,7 +352,7 @@ mutable, so it cannot be a stored constant.
 - **`Back to current aya`:** a `Capsule` pinned `.bottom` of the screen when
   `shownAyah != engine.currentAyah`. `Theme.bgCard` background, `Theme.hairline` stroke,
   `Theme.textPrimary` label, 44pt tall, 14pt horizontal padding. Tapping scrolls to the live
-  ayah. `shownAyah` is tracked with `onScrollGeometryChange` on the scroll view, falling
+  ayah. `shownAyah` is tracked with `.scrollPosition(id:anchor:)` on the scroll view, falling
   back to the nearest row id; if neither reports, the pill simply never appears rather than
   appearing wrongly.
 - **Share:** `ShareCard` presents `UIActivityViewController` with
@@ -498,7 +497,7 @@ silently.
 
 ## Definition of done
 
-1. `Scripts/linux-test.sh` green — Stage 2's 122 plus Task 2's new cases.
+1. `Scripts/linux-test.sh` green — Stage 2's cases plus Task 2's new ones (150 in all after the review follow-ups).
 2. `Scripts/parse-check.sh` clean over `App/**` **and** `Widget/**`.
 3. `python3 -m unittest Scripts.test_fetch_data` green.
 4. `QuranData/segments.json` present, `reciter` = first bundled id, 114 chapters,

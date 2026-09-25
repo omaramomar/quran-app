@@ -228,10 +228,22 @@ public final class QuranBundleLoader: @unchecked Sendable {
     /// the reading view to ayah-level highlight; it is not a load failure.
     private func wordSegmentsStore() -> WordSegments? {
         lock.lock()
-        defer { lock.unlock() }
-        if let cached = wordSegmentsCache { return cached }
+        let cached = wordSegmentsCache
+        lock.unlock()
+        if let cached { return cached }
+
+        // Decode outside the lock: `segments.json` is the largest file in
+        // the bundle, and holding `lock` through the read would stall every
+        // other loader call — ayah text, timings, translations — behind one
+        // word-timing decode. Two callers racing here both decode and one
+        // identical result is discarded: the race costs work, never
+        // correctness.
         let decoded = (try? Data(contentsOf: directory.appendingPathComponent("segments.json")))
             .flatMap { try? QuranDataSource.segments(from: $0) }
+
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = wordSegmentsCache { return cached }
         wordSegmentsCache = .some(decoded)
         return decoded
     }

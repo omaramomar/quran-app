@@ -23,6 +23,19 @@ struct ReadingView: View {
     @State private var shownAyah: Int?
     /// Non-nil only while the share sheet is up.
     @State private var shareItems: [Any]?
+    /// The current chapter's word segments for the reciter being played, or
+    /// `nil` while they are still loading — and permanently `nil` when this
+    /// reciter has no segments bundled, which is spec §7's degrade path:
+    /// no chip, everything else intact. Loaded by `loadSegments()`, never
+    /// read from the loader inside `body`.
+    @State private var segments: [[[Double]]]?
+
+    /// What a loaded batch of segments belongs to — a change to either half
+    /// (new surah, reciter switched) makes the old batch stale.
+    private struct SegmentsKey: Equatable {
+        let chapter: Int
+        let reciter: Int
+    }
 
     private var engine: PlaybackEngine { env.engine }
 
@@ -39,10 +52,42 @@ struct ReadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.bgPrimary.ignoresSafeArea())
+        // Spec §7: the mini-player overlays the reading screen too — the
+        // same `.safeAreaInset` the tab root uses, so the scroll content
+        // ends above the bar rather than under it.
+        .safeAreaInset(edge: .bottom) {
+            MiniPlayerView(env: env)
+        }
+        .task(id: SegmentsKey(chapter: chapter, reciter: activeReciter)) {
+            await loadSegments()
+        }
         .sheet(isPresented: shareBinding) {
             ShareCard(items: shareItems ?? []) { shareItems = nil }
                 .presentationBackground(Theme.bgPrimary)
         }
+    }
+
+    /// Fetches this chapter's word segments off the render path.
+    ///
+    /// `segments.json` is the bundle's largest file; decoding it on the
+    /// main actor mid-render would hitch the scroll. The detached task is
+    /// not a child of the SwiftUI task — cancellation cannot stop a decode
+    /// already in flight — so the reply is matched against the key that is
+    /// current *now*, and a late answer for an old key is dropped instead
+    /// of clobbering the new one.
+    private func loadSegments() async {
+        let key = SegmentsKey(chapter: chapter, reciter: activeReciter)
+        let loader = env.loader
+        // Only the loader (explicitly `@unchecked Sendable`) and plain `Int`s
+        // cross into the detached task, so no isolation question about the
+        // key itself can reach Swift 6's checker.
+        let chapterID = key.chapter
+        let reciterID = key.reciter
+        let loaded = await Task.detached {
+            loader.wordSegments(reciter: reciterID, chapter: chapterID)
+        }.value
+        guard key == SegmentsKey(chapter: chapter, reciter: activeReciter) else { return }
+        segments = loaded
     }
 
     // MARK: - Top navigation (spec §7)
@@ -275,55 +320,32 @@ struct ReadingView: View {
         return env.loader.surah(chapter)?.versesCount ?? 0
     }
 
-    private var wordSegments: [[[Double]]]? {
-        guard chapter > 0 else { return nil }
-        return env.loader.wordSegments(reciter: engine.reciterID ?? 0, chapter: chapter)
-    }
+    private var activeReciter: Int { engine.reciterID ?? 0 }
 
     /// Index of the word being spoken right now, or `nil` — the normal state
     /// inside a timing gap, and the permanent state when this reciter's
     /// segments are not bundled. Either way the recited ayah still reads as
     /// the active one; only the chip is dropped, so nothing flickers.
+    ///
+    /// Segment-to-token mapping is `AyahWordMap`'s job: its two regimes
+    /// decide whether this reciter's numbering may light anything at all
+    /// for this ayah, and a wrong word is worse than none (spec §7).
+    /// Building a map is a split of a dozen tokens plus a walk of a couple
+    /// of dozen segments; the expensive part — decoding `segments.json` —
+    /// already happened off the main actor in `loadSegments()`.
     private var activeToken: Int? {
-        guard let segments = wordSegments,
-              segments.indices.contains(engine.currentAyah - 1)
-        else { return nil }
-        let ayahSegments = segments[engine.currentAyah - 1]
-        guard let wordNumber = TimingLookup.wordIndex(atMs: engine.positionMs,
-                                                      segments: ayahSegments)
-        else { return nil }
-        // The dataset numbers words 1...n in token order. A count mismatch
-        // means that cannot be assumed, and lighting the wrong word is worse
-        // than lighting none.
-        guard ayahSegments.count == currentAyahTokens.count else { return nil }
-        var found: Int?
-        for (index, segment) in ayahSegments.enumerated() {
-            guard segment.count >= 3, Int(segment[0]) == wordNumber else { continue }
-            // A repeated word number resolves by containment, and where two
-            // segments both contain the instant, the later one wins — the
-            // same rule `TimingLookup.wordIndex` applies to return the
-            // number in the first place.
-            if engine.positionMs >= Int(segment[1]), engine.positionMs <= Int(segment[2]) {
-                found = index
-            }
-        }
-        return found
-    }
-
-    private var currentAyahTokens: [String] {
-        tokens(forAyah: min(max(engine.currentAyah, 1), max(verseCount, 1)))
-    }
-
-    private func tokens(forAyah ayah: Int) -> [String] {
-        env.loader.ayahText(chapter: chapter, ayah: ayah)
-            .split(separator: " ")
-            .map(String.init)
+        guard let segments, segments.indices.contains(engine.currentAyah - 1) else { return nil }
+        let text = env.loader.ayahText(chapter: chapter, ayah: engine.currentAyah)
+        guard !text.isEmpty else { return nil }
+        return AyahWordMap(text: text, segments: segments[engine.currentAyah - 1])
+            .activeToken(atMs: engine.positionMs)
     }
 }
 
 // MARK: - Ayah row
 
-/// One recited ayah: medallion, Arabic, translation.
+/// One recited ayah: the word flow — closing with its medallion — and the
+/// translation under it.
 ///
 /// A value type rather than an inline `ForEach` closure so `.equatable()`
 /// can skip the whole row while the engine ticks through another ayah's
@@ -353,29 +375,28 @@ private struct AyahRow: View, Equatable {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.spacingMd) {
-            AyahMedallion(number: ayah, isCurrent: isCurrent)
-
-            VStack(alignment: .leading, spacing: Theme.spacingSm) {
-                AyahFlow(lineSpacing: Theme.syncedLineSpacing(textSize)) {
-                    ForEach(words.indices, id: \.self) { index in
-                        wordView(words[index], index: index)
-                    }
+        VStack(alignment: .leading, spacing: Theme.spacingSm) {
+            AyahFlow(lineSpacing: Theme.syncedLineSpacing(textSize)) {
+                ForEach(words.indices, id: \.self) { index in
+                    wordView(words[index], index: index)
                 }
-                .font(Theme.syncedTextSize(textSize))
-                .frame(maxWidth: .infinity)
-                .accessibilityHidden(true)
-
-                Text(translation)
-                    .font(Theme.translation)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityHidden(true)
+                // The medallion is the flow's last item, so the disc lands
+                // where the Arabic stops — the RTL end of the ayah — and
+                // each wrapped row centres at the column's true centre. A
+                // leading column plus balancing padding, the arrangement
+                // this replaces, centred the rows a hair off W/2.
+                AyahMedallion(number: ayah, isCurrent: isCurrent)
+                    .padding(.horizontal, Theme.spacingXs)
             }
-            // Balances the medallion on the trailing edge so the text column
-            // — and with it the ayah — sits at the centre of the screen while
-            // the number keeps the RTL end.
-            .padding(.trailing, AyahMedallion.diameter)
+            .font(Theme.syncedTextSize(textSize))
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+
+            Text(translation)
+                .font(Theme.translation)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)

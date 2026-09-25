@@ -38,6 +38,10 @@ struct QuranPlayerApp: App {
                     playIfRequested()
                 }
                 .onOpenURL { url in
+                    // Accepted: a tap that lands before boot finishes latches
+                    // into `wantsPlay` and is honoured on the first
+                    // `.onAppear`, a beat late — booting here instead would
+                    // race the `.task` above for the same work.
                     guard url.scheme == "quranplayer", url.host == "play" else { return }
                     wantsPlay = true
                     playIfRequested()

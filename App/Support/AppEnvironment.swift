@@ -262,7 +262,12 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
+    /// Reading is a sheet *over* Now Playing, so arriving at Now Playing
+    /// from anywhere — including from inside the sheet, via the
+    /// mini-player — has to take that sheet down with it. Setting `cover`
+    /// alone would no-op when the cover is already Now Playing.
     func openNowPlaying() {
+        isReading = false
         cover = .nowPlaying
     }
 

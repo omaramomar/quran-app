@@ -89,6 +89,26 @@ jobs:
             ls -R "$APP" | head -50
             exit 1
           fi
+          # Word segments are what the reading view's highlight runs on
+          # (spec §7). A missing file degrades the screen silently — it
+          # still reads, the chip just never appears — and a truncated one
+          # fails the size floor below; `[ -f ]` alone would pass an empty
+          # stub.
+          SEG=""
+          for candidate in "$APP/QuranData/segments.json" "$APP/segments.json"; do
+            if [ -f "$candidate" ]; then SEG="$candidate"; break; fi
+          done
+          if [ -z "$SEG" ]; then
+            echo "::error::segments.json was not copied into the bundle"
+            ls -R "$APP" | head -50
+            exit 1
+          fi
+          SEG_SIZE=$(wc -c < "$SEG")
+          if [ "$SEG_SIZE" -le 1500000 ]; then
+            echo "::error::segments.json is only $SEG_SIZE bytes — truncated copy"
+            exit 1
+          fi
+          echo "segments.json: $SEG_SIZE bytes"
           # The widget is a dependency of the app scheme, so a silent failure
           # in its target would otherwise surface as a widget that is simply
           # absent from the device's gallery with nothing in the log.
