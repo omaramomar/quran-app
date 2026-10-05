@@ -1,4 +1,5 @@
 import Foundation
+import QuranCore
 
 /// Every file this app writes, resolved from one place.
 ///

@@ -99,7 +99,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let key = Key(reciter: reciter, chapter: chapter)
         tasks[key]?.cancel()
         tasks[key] = nil
-        states[key] = (states[key] ?? .notDownloaded).applying(.failed(reason: "Cancelled"))
+        states[key] = (states[key] ?? .notDownloaded).applying(.failed("Cancelled"))
     }
 
     /// Removes the file, the manifest record, and any in-flight task.
@@ -196,7 +196,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
         Task { @MainActor in
             if let reason = result.error {
-                self.states[key] = (self.states[key] ?? .notDownloaded).applying(.failed(reason: reason))
+                self.states[key] = (self.states[key] ?? .notDownloaded).applying(.failed(reason))
                 // The transfer itself finished; only validation failed, so
                 // `didCompleteWithError` will see `error == nil` and return
                 // early without unregistering. Leaving this task here would
@@ -225,7 +225,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             : (nsError.localizedDescription.isEmpty ? "Download failed" : nsError.localizedDescription)
 
         Task { @MainActor in
-            self.states[key] = (self.states[key] ?? .notDownloaded).applying(.failed(reason: reason))
+            self.states[key] = (self.states[key] ?? .notDownloaded).applying(.failed(reason))
             self.tasks[key] = nil
         }
     }

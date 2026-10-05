@@ -27,11 +27,100 @@ WIDGET_ID="com.quranplayer.app.widget"
 [ -x "$SWIFTC" ] || { echo "error: swiftc not found at $SWIFTC"; exit 1; }
 [ -d "$SDK" ] || { echo "error: SDK directory not found: $SDK"; exit 1; }
 
+# Two sessions building at once both write $OUT and clobber each other's
+# objects; the loser then dies on a half-written archive.  Fail fast instead:
+# whoever gets the lock builds, the other is told to wait rather than race.
+LOCK="$OUT/.build.lock"
+mkdir -p "$OUT"
+exec 9>"$LOCK"
+flock -n 9 || { echo "error: another build is already running (lock: $LOCK)"; exit 75; }
+
+# Compile diagnostics go to a per-step log, not stdout.  A full App/Widget
+# type-check emits up to ~160 KB / 1500 lines; streaming that into a session
+# floods the context and stalls the UI.  On failure only the tail is shown.
+LOGDIR="$OUT/logs"
+mkdir -p "$LOGDIR"
+run_step() {
+    local name="$1" log="$LOGDIR/$1.log" rc=0; shift
+    "$@" >"$log" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        echo "    ok: $name"
+        return 0
+    fi
+    echo "    FAILED: $name  (full log: $log, exit $rc)"
+    echo "    ---- last 40 lines of $log ----"
+    tail -40 "$log"
+    return "$rc"
+}
+
 # The Swift driver hands darwin linking to a tool named `ld`; point that name
 # at the ld64.lld shipping inside the toolchain — the only linker on this box
 # that understands Mach-O and ld64 command lines.
 mkdir -p "$OUT/hostbin"
-ln -sf "$TC/usr/bin/ld64.lld" "$OUT/hostbin/ld"
+# lld is a single multi-flavor binary that selects its emulation (ELF vs
+# Mach-O/ld64) from argv[0]; clang invokes the linker as `ld`, which would
+# select the ELF flavor and reject every ld64 flag.  A wrapper that spoofs
+# argv[0] selects the ld64 flavor.
+#
+# rm first: a previous run's `ln -sf` variant left `ld` as a symlink into
+# the toolchain; a bare redirection would follow it and overwrite the real
+# lld binary with this wrapper, exec-looping every subsequent link forever.
+rm -f "$OUT/hostbin/ld"
+# ld64.lld 21 ignores the legacy -iphoneos_version_min that clang's darwin
+# driver emits here, then rejects the link with "must specify
+# -platform_version".  Bake the modern flag into the wrapper: platform,
+# deployment target derived from the triple, SDK version from SDKSettings.
+SDK_VER=$(python3 - "$SDK" <<'PY'
+import json, plistlib, sys, os
+d = sys.argv[1]
+try:
+    v = json.load(open(os.path.join(d, "SDKSettings.json")))["Version"]
+except Exception:
+    v = plistlib.load(open(os.path.join(d, "SDKSettings.plist"), "rb"))["Version"]
+print(v)
+PY
+)
+MINVER="${TRIPLE##*-ios}.0"   # arm64-apple-ios17.0 -> 17.0.0
+# Swift's #available lowering references ___isPlatformVersionAtLeast, which no
+# SDK tbd declares: it is provided by compiler-rt's os_version_check.c.o, and
+# real Xcode links libclang_rt.ios.a into every binary.  Our toolchain ships no
+# darwin clang_rt, so the arm64 slice (extracted from the Xcode toolchain into
+# .ios-sdk/clangrt/) is appended as a trailing input; archives are lazy, so it
+# only contributes that one member.  Its deps (dispatch/pthread/libc/dyld/xpc)
+# are all declared by the multi-doc libSystem.B.tbd.
+CLANG_RT="$ROOT/.ios-sdk/clangrt/libclang_rt.arm64.a"
+if [ ! -f "$CLANG_RT" ]; then
+    echo "error: missing $CLANG_RT (arm64 slice of libclang_rt.ios.a)" >&2
+    exit 1
+fi
+cat > "$OUT/hostbin/ld" <<SH
+#!/usr/bin/env bash
+exec -a "ld64.lld" "$TC/usr/bin/ld64.lld" -platform_version ios "$MINVER" "$SDK_VER" "\$@" "$CLANG_RT"
+SH
+chmod +x "$OUT/hostbin/ld"
+ln -sf "$TC/usr/bin/llvm-ar"  "$OUT/hostbin/llvm-ar"
+
+# The Swift driver creates static libraries with Apple's libtool, which no
+# Linux box has.  `libtool -static -o out in...` is just an ar invocation, and
+# llvm-ar (unlike GNU ar) writes the BSD `__.SYMDEF` symbol table that ld64
+# expects for Mach-O members.
+cat > "$OUT/hostbin/libtool" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+out="" inputs=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -static|-s) ;;
+        -o) out="$2"; shift ;;
+        -*) ;;               # ignore any other flag
+        *) inputs+=("$1") ;;
+    esac
+    shift
+done
+[ -n "$out" ] || { echo "libtool shim: missing -o" >&2; exit 1; }
+exec llvm-ar rcs "$out" "${inputs[@]}"
+SH
+chmod +x "$OUT/hostbin/libtool"
 export PATH="$OUT/hostbin:$PATH"
 
 COMMON=(-target "$TRIPLE" -sdk "$SDK" -module-cache-path "$OUT/module-cache")
@@ -39,37 +128,37 @@ COMMON=(-target "$TRIPLE" -sdk "$SDK" -module-cache-path "$OUT/module-cache")
 echo "==> [1/5] QuranCore (Swift 6 mode)"
 mkdir -p "$OUT/lib"
 mapfile -t QC_SRC < <(find "$ROOT/Sources/QuranCore" -name '*.swift' | sort)
-"$SWIFTC" "${COMMON[@]}" \
+run_step quran-core "$SWIFTC" "${COMMON[@]}" \
     -module-name QuranCore -swift-version 6 -parse-as-library \
     -O -whole-module-optimization \
     -emit-module -emit-module-path "$OUT/lib/QuranCore.swiftmodule" \
     -emit-library -static \
     -o "$OUT/lib/libQuranCore.a" \
     "${QC_SRC[@]}"
-echo "    ok: ${#QC_SRC[@]} files"
+echo "    compiled ${#QC_SRC[@]} files"
 
 echo "==> [2/5] app executable (Swift 5 mode)"
 mapfile -t APP_SRC < <(find "$ROOT/App" "$ROOT/Shared" -name '*.swift' | sort)
-"$SWIFTC" "${COMMON[@]}" \
+run_step app "$SWIFTC" "${COMMON[@]}" \
     -module-name QuranPlayer -swift-version 5 -parse-as-library \
     -O -whole-module-optimization \
     -I "$OUT/lib" -L "$OUT/lib" -lQuranCore \
     -o "$OUT/QuranPlayer" \
     "${APP_SRC[@]}"
-echo "    ok: ${#APP_SRC[@]} files"
+echo "    compiled ${#APP_SRC[@]} files"
 
 echo "==> [3/5] widget executable"
 mapfile -t WID_SRC < <({
     find "$ROOT/Widget" "$ROOT/Shared" -name '*.swift'
     echo "$ROOT/App/Design/Theme.swift"
 } | sort)
-"$SWIFTC" "${COMMON[@]}" \
+run_step widget "$SWIFTC" "${COMMON[@]}" \
     -module-name QuranWidget -swift-version 5 -parse-as-library \
     -O -whole-module-optimization \
     -I "$OUT/lib" -L "$OUT/lib" -lQuranCore \
     -o "$OUT/QuranWidget" \
     "${WID_SRC[@]}"
-echo "    ok: ${#WID_SRC[@]} files"
+echo "    compiled ${#WID_SRC[@]} files"
 
 echo "==> [4/5] assemble bundle"
 APP="$OUT/Payload/QuranPlayer.app"

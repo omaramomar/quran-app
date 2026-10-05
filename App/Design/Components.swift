@@ -264,7 +264,7 @@ struct HeroImage: View {
 
     var body: some View {
         if let photo {
-            photo
+            Image(uiImage: photo)
                 .resizable()
                 .scaledToFill()
         } else {

@@ -439,15 +439,15 @@ final class PlaybackEngine: ObservableObject {
 
     private func observe(item: AVPlayerItem) {
         // Drives the buffering indicator. Reading the current value once
-        // matters: KVO only fires on *change*, and `isPlaybackBuffering` can
+        // matters: KVO only fires on *change*, and `isPlaybackBufferEmpty` can
         // already be true before the observation is installed, which would
         // leave a spinner stuck on forever.
-        isBuffering = item.isPlaybackBuffering
+        isBuffering = item.isPlaybackBufferEmpty
 
-        let buffering = item.observe(\.isPlaybackBuffering, options: [.new]) { [weak self] observed, _ in
+        let buffering = item.observe(\.isPlaybackBufferEmpty, options: [.new]) { [weak self] observed, _ in
             Task { @MainActor in
                 guard let self, self.chapter != nil else { return }
-                self.isBuffering = observed.isPlaybackBuffering
+                self.isBuffering = observed.isPlaybackBufferEmpty
             }
         }
         let status = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
@@ -550,7 +550,7 @@ final class PlaybackEngine: ObservableObject {
             MPMediaItemPropertyPlaybackDuration: Double(durationMs) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(positionMs) / 1000,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? rate : 0,
-            MPNowPlayingInfoPropertyMediaType: MPMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyMediaType: MPMediaType.anyAudio.rawValue,
         ]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }

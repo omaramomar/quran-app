@@ -256,16 +256,14 @@ struct HomeView: View {
         // from the same store) — the fold used to live here, one line away
         // from the Activity screen asking the same question.
         let secondsByReciter = env.history.secondsByReciter()
-        return env.loader.reciters
-            .enumerated()
-            .map { (index, reciter) in
-                (index: index, reciter: reciter, score: secondsByReciter[reciter.id] ?? 0)
-            }
-            .sorted { lhs, rhs in
-                lhs.score == rhs.score ? lhs.index < rhs.index : lhs.score > rhs.score
-            }
-            .prefix(8)
-            .map(\.reciter)
+        let scored = env.loader.reciters.enumerated().map { index, reciter in
+            (index: index, reciter: reciter, score: secondsByReciter[reciter.id] ?? 0)
+        }
+        let ordered = scored.sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.index < rhs.index
+        }
+        return ordered.prefix(8).map { $0.reciter }
     }
 
     // MARK: - Recently listened (spec §4: 2×2, reciter thumb + duration)
