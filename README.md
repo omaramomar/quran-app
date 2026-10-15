@@ -10,18 +10,55 @@ dependencies**, no paid account anywhere in the toolchain.
 
 ## Building it — there is no Mac
 
-`.github/workflows/build.yml` compiles on a free macOS runner and packages an unsigned
-`.ipa`:
+The `.ipa` is built **on this Linux box** — no Mac, no CI, no paid account.
+Everything is unsigned (`CODE_SIGNING_ALLOWED=NO`): AltServer re-signs with
+your Apple ID at sideload time, and a free Apple ID's certificate expires
+every 7 days, so re-sideload weekly.
 
-1. Push `main` to GitHub (Actions run automatically, or trigger **build** manually from
-   the Actions tab).
-2. When the run finishes, open it → **Artifacts** → download **`QuranPlayer-ipa`**
-   (kept for 30 days).
-3. On Windows, open the `.ipa` in [Sideloadly] and install it to the phone.
+### One-time setup
 
-`CODE_SIGNING_ALLOWED=NO` throughout: no certificate, no secret, no paid Apple Developer
-account. A free Apple ID's signing certificate **expires every 7 days**, so the app has to
-be re-plugged into Sideloadly weekly.
+1. **Xcode .xip** at `/home/omar/xcode_build/Xcode_26.6_Universal.xip` (~3 GB).
+2. **Swift 6.4 toolchain** at
+   `~/.local/share/swift-6.4.0/swift-6.4.0-RELEASE-ubuntu26.04-ios` — the
+   `-ios` variant; the plain toolchain's Linux `os`/`dispatch` stub headers
+   break the iOS build.
+3. **Extract the SDK + compiler-rt slice** (~10 min, a few GB of disk):
+
+```bash
+python3 Scripts/extract_sdk.py /home/omar/xcode_build/Xcode_26.6_Universal.xip .ios-sdk
+python3 Scripts/patch_sdk.py  .ios-sdk/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk
+python3 Scripts/recover_stubs.py    # restore xip-deduplicated files via SHA-1 join
+python3 Scripts/extract_clangrt.py  /home/omar/xcode_build/Xcode_26.6_Universal.xip
+```
+
+### Build
+
+```bash
+SWIFT_TOOLCHAIN=~/.local/share/swift-6.4.0/swift-6.4.0-RELEASE-ubuntu26.04-ios \
+  bash Scripts/build_ipa.sh \
+  "$PWD/.ios-sdk/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
+# → QuranPlayer.ipa
+```
+
+Install: AltServer tray icon → **Shift+click → "Sideload .ipa…"**
+([Sideloadly] works too). No `_CodeSignature` inside the IPA is expected —
+AltServer signs on install.
+
+### Why the linker needs hand-holding
+
+The Linux toolchain hands darwin linking to a tool named `ld`;
+`Scripts/build_ipa.sh` puts a wrapper by that name on `PATH` that execs the
+toolchain's `ld64.lld` (Mach-O flavor, selected via argv[0]) with
+`-platform_version ios …` injected, and appends the arm64 slice of Xcode's
+`libclang_rt.ios.a` (`.ios-sdk/clangrt/`). Swift's `#available` calls
+`___isPlatformVersionAtLeast`, which no SDK tbd declares — it lives in
+compiler-rt's `os_version_check.c.o`, which Xcode links into every binary it
+builds. Also worth knowing: the Xcode 26 iOS SDK ships no `usr/lib/system/`
+at all — all 36 reexported system stubs are inlined as extra YAML documents
+inside `usr/lib/libSystem.B.tbd`.
+
+The `.github/workflows/build.yml` macOS-runner path still exists for
+reference, but the local build above is the one used.
 
 ## Pushing from this machine
 
