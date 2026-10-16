@@ -184,6 +184,15 @@ cp -R "$ROOT/QuranData" "$APP/QuranData"
 cp "$ROOT/QuranData/chapters.json" "$APPEX/chapters.json"
 cp "$ROOT/QuranData/reciters.json" "$APPEX/reciters.json"
 
+# Reciter hero photographs. HeroImage probes `Bundle.main` for
+# `reciters/{id}.jpg` (App/Design/Components.swift), so they must sit at the
+# app bundle root — NOT under QuranData/. Reciters without a photo (ids 88,
+# 52) fall back to the designed gradient; that is intentional, not missing.
+if [ -d "$ROOT/Assets/reciters" ]; then
+    mkdir -p "$APP/reciters"
+    cp "$ROOT"/Assets/reciters/*.jpg "$APP/reciters/"
+fi
+
 echo "==> [5/5] package ipa"
 rm -f "$ROOT/QuranPlayer.ipa"
 (cd "$OUT" && python3 - <<'PY'
@@ -215,6 +224,11 @@ check_macho "$APPEX/QuranWidget" "widget binary"
 [ "$(stat -c%s "$APP/QuranData/segments.json")" -gt 1572864 ] || fail "segments.json suspiciously small"
 [ -f "$APPEX/chapters.json" ]            || fail "missing widget chapters.json"
 [ -f "$APPEX/reciters.json" ]            || fail "missing widget reciters.json"
+# Hero photographs must land at the bundle root under reciters/ (HeroImage
+# probes Bundle.main, not QuranData/). Six of the eight ship a photo.
+for rid in 97 9 6 2 129 24; do
+    [ -f "$APP/reciters/$rid.jpg" ] || fail "missing reciter hero reciters/$rid.jpg"
+done
 grep -q "quranplayer" "$APP/Info.plist"  || fail "URL scheme missing from Info.plist"
 grep -q "com.apple.widgetkit-extension" "$APPEX/Info.plist" || fail "widget extension point missing"
 echo "    ok"

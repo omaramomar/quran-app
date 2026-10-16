@@ -1,1 +1,42 @@
-[{"id":2,"name":"AbdulBaset AbdulSamad","style":"Murattal"},{"id":1,"name":"AbdulBaset AbdulSamad","style":"Mujawwad"},{"id":3,"name":"Abdur-Rahman as-Sudais","style":null},{"id":4,"name":"Abu Bakr al-Shatri","style":null},{"id":5,"name":"Hani ar-Rifai","style":null},{"id":12,"name":"Mahmoud Khalil Al-Husary","style":"Muallim"},{"id":6,"name":"Mahmoud Khalil Al-Husary","style":null},{"id":7,"name":"Mishari Rashid al-`Afasy","style":null},{"id":9,"name":"Mohamed Siddiq al-Minshawi","style":"Murattal"},{"id":10,"name":"Sa`ud ash-Shuraym","style":null},{"id":11,"name":"Mohamed al-Tablawi","style":null}]
+[
+  {
+    "id": 97,
+    "name": "Yasser Al-Dosari",
+    "style": "Murattal"
+  },
+  {
+    "id": 9,
+    "name": "Mohamed Siddiq al-Minshawi",
+    "style": "Murattal"
+  },
+  {
+    "id": 6,
+    "name": "Mahmoud Khalil Al-Husary",
+    "style": "Murattal"
+  },
+  {
+    "id": 2,
+    "name": "AbdulBaset AbdulSamad",
+    "style": "Murattal"
+  },
+  {
+    "id": 88,
+    "name": "Mustafa Ismail",
+    "style": "Murattal"
+  },
+  {
+    "id": 129,
+    "name": "Mahmoud Ali Al-Banna",
+    "style": "Murattal"
+  },
+  {
+    "id": 24,
+    "name": "Ali Jaber",
+    "style": "Murattal"
+  },
+  {
+    "id": 52,
+    "name": "Maher Al-Muaiqly",
+    "style": "Murattal"
+  }
+]

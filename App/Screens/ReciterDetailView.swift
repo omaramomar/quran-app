@@ -105,7 +105,7 @@ struct ReciterDetailView: View {
                     if let firstChapter = env.loader.chapterIDs.first {
                         startControl(firstChapter)
                     }
-                    downloadReport
+                    downloadControl
                 }
             }
         }
@@ -152,22 +152,61 @@ struct ReciterDetailView: View {
         .accessibilityHint("Plays the first surah with this reciter")
     }
 
-    /// The third slot is a report, not a button: a real "Download all"
-    /// would have to call `enqueue` once per surah, and `DownloadManager`
-    /// starts a transfer the moment it is called, with no queue cap — one
-    /// tap must not open 114 connections. Download stays per-surah (each
-    /// row's menu), where exactly one file is requested at a time, so this
-    /// reports what that has achieved.
-    private var downloadReport: some View {
+    /// The third slot is the "Download all" control. One tap is safe
+    /// because `DownloadManager.enqueueAll` no longer starts a transfer
+    /// per call: missing surahs wait in a queue that feeds at most three
+    /// concurrent downloads. The slot morphs with the batch — idle
+    /// button, then progress with a stop target, then a plain report
+    /// once every surah is on disk.
+    @ViewBuilder
+    private var downloadControl: some View {
         let downloaded = env.downloads.downloadedChapters(reciter: reciterID).count
         let total = chapters.count
-        return Text("Downloaded \(downloaded)/\(total)")
-            .font(Theme.timestamp)
-            .foregroundStyle(Theme.textSecondary)
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Downloaded \(downloaded) of \(total) surahs")
+        let active = env.downloads.activeCount(reciter: reciterID)
+
+        if active > 0 {
+            Button {
+                env.downloads.cancelAll(reciter: reciterID)
+            } label: {
+                HStack(spacing: Theme.spacingXs) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text("\(downloaded)/\(total)")
+                        .monospacedDigit()
+                }
+                .font(Theme.timestamp)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop downloading. \(downloaded) of \(total) surahs downloaded")
+            .accessibilityHint("Cancels the remaining queued surahs")
+        } else if downloaded >= total {
+            Text("Downloaded \(downloaded)/\(total)")
+                .font(Theme.timestamp)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Downloaded \(downloaded) of \(total) surahs")
+        } else {
+            Button {
+                env.downloads.enqueueAll(reciter: reciterID)
+            } label: {
+                HStack(spacing: Theme.spacingXs) {
+                    Image(systemName: "arrow.down.circle")
+                    Text("All")
+                        .font(Theme.cardTitle)
+                }
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Download all \(total - downloaded) remaining surahs")
+            .accessibilityHint("Downloads run in the background, a few at a time")
+        }
     }
 
     // MARK: - Surah list

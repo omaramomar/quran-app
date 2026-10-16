@@ -32,6 +32,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private var session: URLSession!
     private var tasks: [Key: URLSessionDownloadTask] = [:]
 
+    /// Batch queue for "Download all": keys waiting for a free slot.
+    /// `enqueue` starts a transfer the moment it is called, so a 114-surah
+    /// tap must not call it 114 times — the queue feeds `maximumConcurrent`
+    /// transfers and refills as each one finishes.
+    private var batchQueue: [Key] = []
+    private static let maximumConcurrent = 3
+
     init(loader: QuranBundleLoader, store: DownloadStore) {
         self.loader = loader
         self.store = store
@@ -67,24 +74,69 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         store.chapters(reciter: reciter)
     }
 
+    /// How many of this reciter's surahs are queued or transferring right
+    /// now — the batch-progress readout ("Downloading 60/114").
+    func activeCount(reciter: Int) -> Int {
+        batchQueue.filter { $0.reciter == reciter }.count
+            + tasks.keys.filter { $0.reciter == reciter }.count
+    }
+
     // MARK: - Commands
 
     func enqueue(reciter: Int, chapter: Int) {
         let key = Key(reciter: reciter, chapter: chapter)
 
-        guard let remote = loader.audioURL(reciter: reciter, chapter: chapter) else {
+        guard loader.audioURL(reciter: reciter, chapter: chapter) != nil else {
             states[key] = .failed(reason: "Not available for this reciter")
             return
         }
         if state(reciter: reciter, chapter: chapter).isDownloaded { return }
         if tasks[key] != nil { return }
+        if batchQueue.contains(key) { return }
 
         states[key] = (states[key] ?? .notDownloaded).applying(.queued)
-        let task = session.downloadTask(with: remote)
-        task.taskDescription = "\(reciter):\(chapter)"
-        tasks[key] = task
-        states[key] = (states[key] ?? .queued).applying(.started)
-        task.resume()
+        batchQueue.append(key)
+        pump()
+    }
+
+    /// "Download all": queues every missing surah behind the concurrency
+    /// cap instead of opening 114 connections at once. Already-downloaded
+    /// and in-flight surahs are skipped, so it doubles as "resume".
+    func enqueueAll(reciter: Int) {
+        for chapter in loader.chapterIDs {
+            enqueue(reciter: reciter, chapter: chapter)
+        }
+    }
+
+    /// Stops the whole batch for one reciter: waiting entries leave the
+    /// queue as cancelled, in-flight transfers are cancelled per key.
+    func cancelAll(reciter: Int) {
+        for key in batchQueue where key.reciter == reciter {
+            states[key] = (states[key] ?? .notDownloaded).applying(.failed("Cancelled"))
+        }
+        batchQueue.removeAll { $0.reciter == reciter }
+        // Snapshot: `cancel` mutates `tasks`, so iterating the live keys
+        // view would trap mid-loop.
+        for key in Array(tasks.keys) where key.reciter == reciter {
+            cancel(reciter: key.reciter, chapter: key.chapter)
+        }
+    }
+
+    /// Starts queued transfers until the concurrency cap is reached.
+    /// Called after every enqueue and every task completion.
+    private func pump() {
+        while tasks.count < Self.maximumConcurrent, let key = batchQueue.first {
+            batchQueue.removeFirst()
+            guard let remote = loader.audioURL(reciter: key.reciter, chapter: key.chapter) else {
+                states[key] = .failed(reason: "Not available for this reciter")
+                continue
+            }
+            let task = session.downloadTask(with: remote)
+            task.taskDescription = "\(key.reciter):\(key.chapter)"
+            tasks[key] = task
+            states[key] = (states[key] ?? .queued).applying(.started)
+            task.resume()
+        }
     }
 
     func retry(reciter: Int, chapter: Int) {
@@ -100,6 +152,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         tasks[key]?.cancel()
         tasks[key] = nil
         states[key] = (states[key] ?? .notDownloaded).applying(.failed("Cancelled"))
+        pump()
     }
 
     /// Removes the file, the manifest record, and any in-flight task.
@@ -110,6 +163,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         try? FileManager.default.removeItem(at: Storage.audioFile(reciter: reciter, chapter: chapter))
         store.remove(reciter: reciter, chapter: chapter)
         states[key] = .notDownloaded
+        pump()
     }
 
     // MARK: - Launch
@@ -203,11 +257,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 // make `enqueue`'s `tasks[key] != nil` guard block every
                 // Retry for this key until the app is relaunched.
                 self.tasks[key] = nil
+                self.pump()
                 return
             }
             self.store.record(reciter: key.reciter, chapter: key.chapter, bytes: result.bytes)
             self.states[key] = (self.states[key] ?? .notDownloaded).applying(.finished(bytes: result.bytes))
             self.tasks[key] = nil
+            self.pump()
         }
     }
 
@@ -227,6 +283,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         Task { @MainActor in
             self.states[key] = (self.states[key] ?? .notDownloaded).applying(.failed(reason))
             self.tasks[key] = nil
+            self.pump()
         }
     }
 }
