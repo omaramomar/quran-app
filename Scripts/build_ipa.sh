@@ -193,6 +193,14 @@ if [ -d "$ROOT/Assets/reciters" ]; then
     cp "$ROOT"/Assets/reciters/*.jpg "$APP/reciters/"
 fi
 
+# App icon. CFBundleIcons -> CFBundlePrimaryIcon -> CFBundleIconFiles
+# ("AppIcon") resolves to files at the bundle root; iOS picks by suffix
+# (@3x/@2x/none) and uses -1024 for the App Store / large contexts. PNGs are
+# RGB, no alpha — a transparent icon is rejected at sign time.
+if [ -d "$ROOT/Assets/AppIcon" ]; then
+    cp "$ROOT"/Assets/AppIcon/AppIcon*.png "$APP/"
+fi
+
 echo "==> [5/5] package ipa"
 rm -f "$ROOT/QuranPlayer.ipa"
 (cd "$OUT" && python3 - <<'PY'
@@ -229,6 +237,11 @@ check_macho "$APPEX/QuranWidget" "widget binary"
 for rid in 97 9 6 2 129 24; do
     [ -f "$APP/reciters/$rid.jpg" ] || fail "missing reciter hero reciters/$rid.jpg"
 done
+# Icon: all four sizes must be present, or iOS falls back to the wireframe.
+for icon in AppIcon.png "AppIcon@2x.png" "AppIcon@3x.png" AppIcon-1024.png; do
+    [ -f "$APP/$icon" ] || fail "missing app icon $icon"
+done
+grep -q "CFBundlePrimaryIcon" "$APP/Info.plist" || fail "CFBundleIcons missing from Info.plist"
 grep -q "quranplayer" "$APP/Info.plist"  || fail "URL scheme missing from Info.plist"
 grep -q "com.apple.widgetkit-extension" "$APPEX/Info.plist" || fail "widget extension point missing"
 echo "    ok"
