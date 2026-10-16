@@ -2,6 +2,18 @@ import QuranCore
 import SwiftUI
 import WidgetKit
 
+// MARK: - Principal class
+
+/// Referenced by `NSExtensionPrincipalClass` in `Info.plist`.
+///
+/// WidgetKit instantiates widgets through the `@main` `WidgetBundle`, never
+/// through a principal class, so this type is never asked to do anything. It
+/// exists because `installd` rejects any appex that declares neither a
+/// principal class nor a storyboard, and Xcode's widget-extension template
+/// omits the key — which surfaces only when sideloading, not via the App Store.
+@objc(QuranWidgetPrincipal)
+final class QuranWidgetPrincipal: NSObject {}
+
 // MARK: - Bundle
 
 @main
