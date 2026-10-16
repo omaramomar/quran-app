@@ -72,7 +72,11 @@ struct ReciterDetailView: View {
             HeroImage(reciterID: reciterID)
                 .frame(maxWidth: .infinity)
                 .frame(height: 280)
-                .clipped()
+                // Dissolved on every edge, not just the bottom: the portrait
+                // reads as a shape emerging from the dark rather than a
+                // cropped rectangle pasted onto it. The bottom fade still
+                // does the heavier work of carrying the type.
+                .heroDissolve(horizontal: 0.12, vertical: 0.10)
 
             LinearGradient(
                 colors: [Theme.bgPrimary.opacity(0), Theme.bgPrimary],
@@ -83,7 +87,8 @@ struct ReciterDetailView: View {
             Text(reciter.displayName)
                 .font(Theme.heroTitle)
                 .foregroundStyle(Theme.textPrimary)
-                .lineLimit(2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .padding(.horizontal, Theme.spacingScreen)
                 .padding(.bottom, Theme.spacingMd)
         }

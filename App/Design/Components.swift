@@ -311,6 +311,66 @@ struct HeroImage: View {
     }
 }
 
+// MARK: - Hero dissolve
+
+/// Fades a hero photo out on all four edges so it melts into the screen
+/// background instead of stopping at a hard rectangle.
+///
+/// A single `LinearGradient` can only fade two edges, and stacking four
+/// gradient overlays paints *colour* rather than alpha — over a black
+/// background that is indistinguishable from a fade, but over any other
+/// surface it draws four opaque bars. This is a real alpha mask instead:
+/// horizontal and vertical fades multiplied together, so the corners
+/// (where both are near zero) clear out fastest and the centre stays solid.
+/// It reads as a portrait dissolving into the dark rather than a crop.
+struct HeroDissolve: ViewModifier {
+    /// Fraction of each axis spent fading. Kept small so the subject is
+    /// never eaten into — the fade is an edge treatment, not a vignette.
+    var horizontal: CGFloat = 0.14
+    var vertical: CGFloat = 0.16
+
+    func body(content: Content) -> some View {
+        // Two masks applied in sequence multiply into each other: the first
+        // fades top and bottom, the second fades leading and trailing on the
+        // already-faded result. Where both are near zero — the corners — the
+        // alpha clears fastest, and the centre stays fully solid. Stacking
+        // two gradients in a `ZStack` instead would *composite* them (paint
+        // one over the other), which is not a fade at all.
+        content
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: vertical),
+                        .init(color: .white, location: 1 - vertical),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: horizontal),
+                        .init(color: .white, location: 1 - horizontal),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+    }
+}
+
+extension View {
+    /// See `HeroDissolve`.
+    func heroDissolve(horizontal: CGFloat = 0.14, vertical: CGFloat = 0.16) -> some View {
+        modifier(HeroDissolve(horizontal: horizontal, vertical: vertical))
+    }
+}
+
 /// The hero used at full size in Now Playing.
 ///
 /// The vignette is a literal reading of spec §5.1's `hero.vignette`

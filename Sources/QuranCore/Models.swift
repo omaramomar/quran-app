@@ -32,11 +32,15 @@ public struct Reciter: Codable, Hashable, Sendable {
         self.style = style
     }
 
-    /// "Minshawi Murattal" — the label used under the surah title in Now Playing.
-    public var displayName: String {
-        guard let style, !style.isEmpty else { return name }
-        return "\(name) \(style)"
-    }
+    /// "Minshawi" — the reciter's name on its own.
+    ///
+    /// The style suffix is deliberately not appended. Every reciter in the
+    /// bundle is Murattal, so "Mahmoud Ali al Bana Murattal" says the same
+    /// word eight times over while wrapping onto a second line in the hero.
+    /// `style` stays on the record because it is the fact that keeps the
+    /// list honest (murattal only — no mujawwad, no muallim); it just is
+    /// not part of the label.
+    public var displayName: String { name }
 }
 
 /// One reciter's timing map for one surah.
