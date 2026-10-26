@@ -66,6 +66,8 @@ struct MiniPlayerView: View {
             progress
         }
         .background(background)
+        // Lower the bar toward the bottom edge.
+        .offset(y: 8)
     }
 
     private var thumbnail: some View {
