@@ -1,3 +1,4 @@
+import QuranCore
 import SwiftUI
 
 /// The complete design system (spec §5).
@@ -79,6 +80,76 @@ enum Theme {
     /// one point above `cardSubtitle` so a block of prose reads as content
     /// rather than as metadata.
     static let translation = Font.system(size: 14, weight: .regular)
+
+    // MARK: - Bottom bar
+
+    /// The tab glyph and its caption. One size each rather than per-tab
+    /// overrides: four destinations are one component, and the selected state
+    /// is communicated by colour alone — the way the system tab bar does it.
+    static let tabIcon = Font.system(size: 20, weight: .regular)
+    static let tabLabel = Font.system(size: 10, weight: .semibold)
+
+    /// Row height of the tab strip. 44 is the minimum target; 50 gives the
+    /// 20pt glyph and 10pt caption room to breathe without stretching the bar
+    /// that already sits above the home indicator.
+    static let tabRowHeight: CGFloat = 50
+
+    // MARK: - Mushaf
+
+    /// The bundled Amiri Quran face. `Font.custom` falls back to the system
+    /// face if registration ever fails, so a missing font degrades to plain
+    /// but readable text instead of an empty page.
+    static let mushafFontName = "AmiriQuran-Regular"
+
+    /// Reading size in points. Unlike Synced Text there is no word chip to
+    /// wrap, so one value drives the whole page.
+    static func mushafTextSize(_ textSize: Double) -> Font {
+        .custom(Theme.mushafFontName, size: textSize)
+    }
+
+    /// Uthmani script stacks marks three deep; 0.72× the point size keeps a
+    /// 56pt page from collapsing into overlapping diacritics while still
+    /// reading tighter than prose line height.
+    static func mushafLineSpacing(_ textSize: Double) -> CGFloat {
+        CGFloat(textSize * 0.72)
+    }
+
+    /// The surah name over the page. Amiri Quran at display size is the one
+    /// place the app lets the script carry the hierarchy.
+    static let mushafHeaderArabic = Font.custom(Theme.mushafFontName, size: 34)
+
+    /// The surah name in a list row: the same face, sized to sit beside a
+    /// 15pt Latin title rather than above it.
+    static let mushafListArabic = Font.custom(Theme.mushafFontName, size: 22)
+
+    /// Diameter of a legend swatch.
+    static let tajweedDot: CGFloat = 10
+
+    /// Tajweed ink. These are the only saturated colours in the app, and they
+    /// exist to teach pronunciation — each one clears 7:1 against true black,
+    /// so coloured Arabic is never less legible than white Arabic.
+    ///
+    /// Seven groups, not seventeen rules: every idgham variant shares teal and
+    /// every madd variant shares gold, because a page with seventeen hues is
+    /// decoration rather than a key.
+    static func tajweed(_ group: TajweedGroup) -> Color {
+        switch group {
+        case .madd:
+            return Color(red: 0.95, green: 0.76, blue: 0.42)
+        case .ghunnah:
+            return Color(red: 0.56, green: 0.84, blue: 0.60)
+        case .idgham:
+            return Color(red: 0.46, green: 0.80, blue: 0.78)
+        case .ikhfa:
+            return Color(red: 0.95, green: 0.68, blue: 0.47)
+        case .iqlab:
+            return Color(red: 0.92, green: 0.58, blue: 0.62)
+        case .qalqalah:
+            return Color(red: 0.58, green: 0.72, blue: 0.96)
+        case .silent:
+            return Theme.textSecondary
+        }
+    }
 
     // MARK: - Geometry (spec §5.3)
 

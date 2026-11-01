@@ -10,14 +10,19 @@ enum Route: Hashable {
     case reciterDetail(Int)
     case allSurahs
     case activity
+    case mushaf(Int)
 }
 
-/// The three tabs plus the persistent mini-player (spec §4, §8).
+/// The four tabs plus the app's one bottom bar.
 ///
-/// The mini-player is attached as a `safeAreaInset` on each tab's stack rather
-/// than overlaid in a `ZStack`: that one call both floats it above the system
-/// tab bar and insets the scroll content behind it, so no screen needs to know
-/// the mini-player exists.
+/// The system tab bar is hidden and `BottomBarView` supplies both the tab
+/// strip and the now-playing strip on the same surface. That is the whole
+/// point of the layout: one bar at the bottom, permanently, instead of a
+/// mini-player stacked on top of a tab bar.
+///
+/// The bar is a `safeAreaInset` on the `TabView` rather than an overlay, so
+/// every screen's scroll content ends above it without any screen knowing the
+/// bar exists — including new tabs added later.
 struct RootView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -31,11 +36,18 @@ struct RootView: View {
                 .tabItem { Label("Reciters", systemImage: "person.2.fill") }
                 .tag(AppEnvironment.Tab.reciters)
 
+            tabRoot { MushafView(env: env) }
+                .tabItem { Label("Mushaf", systemImage: "book.closed.fill") }
+                .tag(AppEnvironment.Tab.mushaf)
+
             tabRoot { SettingsView(env: env) }
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(AppEnvironment.Tab.settings)
         }
         .tint(Theme.accent)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            BottomBarView(env: env)
+        }
         .fullScreenCover(item: $env.cover) { cover in
             switch cover {
             case .nowPlaying:
@@ -55,11 +67,13 @@ struct RootView: View {
                         AllSurahsView(env: env)
                     case .activity:
                         ActivityView(env: env)
+                    case .mushaf(let chapter):
+                        MushafReaderView(env: env, chapter: chapter)
                     }
                 }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            MiniPlayerView(env: env)
-        }
+        // One bar only. Without this the system tab bar would still be laid
+        // out under the custom one, leaving two rows and an empty safe area.
+        .toolbar(.hidden, for: .tabBar)
     }
 }

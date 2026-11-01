@@ -38,6 +38,7 @@ public final class QuranBundleLoader: @unchecked Sendable {
     private let versesByChapter: [Int: [String]]
     private var translationCache: [Int: [String]]?
     private var wordSegmentsCache: WordSegments??
+    private var tajweedCache: [Int: [[TajweedSegment]]]??
     private var timingsByReciter: [Int: [Int: SurahTimings]] = [:]
     private var durationsByReciter: [Int: [Int: Int]] = [:]
 
@@ -149,6 +150,68 @@ public final class QuranBundleLoader: @unchecked Sendable {
         let verses = self.verses(chapter: chapter)
         guard ayah >= 1, ayah <= verses.count else { return "" }
         return verses[ayah - 1]
+    }
+
+    // MARK: - Mushaf / tajweed
+
+    /// One chapter's tajweed edition, 0-based like `verses(chapter:)`.
+    ///
+    /// `nil` means the bundled file is absent or unreadable, in which case the
+    /// Mushaf falls back to `verses(chapter:)` and simply has no colours — the
+    /// text stays complete. A chapter that exists in `ayahs.json` but not here
+    /// also returns `nil` rather than a short array, so no reader can silently
+    /// truncate a surah.
+    public func tajweed(chapter: Int) -> [[TajweedSegment]]? {
+        lock.lock()
+        let cached = tajweedCache
+        lock.unlock()
+        if let cached { return cached?[chapter] }
+
+        // Decoding 2.5 MB must not happen under `lock`: every other loader
+        // call — timings, translations, word segments — queues behind it.
+        // Two callers racing here both decode and one identical result is
+        // discarded; that costs work, never correctness.
+        let decoded = Self.loadTajweed(directory: directory)
+
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = tajweedCache { return cached?[chapter] }
+        tajweedCache = .some(decoded)
+        return decoded[chapter]
+    }
+
+    /// Whether the tajweed edition is present at all. The Mushaf uses this to
+    /// hide the colour toggle instead of offering a switch that does nothing.
+    public var hasTajweed: Bool {
+        lock.lock()
+        let cached = tajweedCache
+        lock.unlock()
+        if let cached { return !(cached?.isEmpty ?? true) }
+        let decoded = Self.loadTajweed(directory: directory)
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = tajweedCache { return !(cached?.isEmpty ?? true) }
+        tajweedCache = .some(decoded)
+        return !decoded.isEmpty
+    }
+
+    private struct TajweedFile: Decodable {
+        let rules: [String]
+        let chapters: [String: [String]]
+    }
+
+    private static func loadTajweed(directory: URL) -> [Int: [[TajweedSegment]]] {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("tajweed.json")),
+              let file = try? JSONDecoder().decode(TajweedFile.self, from: data)
+        else { return [:] }
+
+        var decoded: [Int: [[TajweedSegment]]] = [:]
+        decoded.reserveCapacity(file.chapters.count)
+        for (key, verses) in file.chapters {
+            guard let chapter = Int(key) else { continue }
+            decoded[chapter] = verses.map { Tajweed.segments(from: $0, rules: file.rules) }
+        }
+        return decoded
     }
 
     /// English translation line, 1-based. `""` when out of range.

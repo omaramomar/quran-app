@@ -1,10 +1,12 @@
-# Quran Player
+# Quran
 
 A private, offline-capable Quran audio player for iOS. SwiftUI, **zero third-party
 dependencies**, no paid account anywhere in the toolchain.
 
 - Streams full-surah audio by default, downloads on command, and opens in airplane mode
 - Synced text with word-level highlight, auto-scroll that follows the recitation, share sheet
+- Mushaf tab: Uthmani script, adjustable size, tajweed colouring, optional translation
+- One permanent bottom bar: now-playing strip and the four tabs on a single surface
 - Home and lock-screen widgets, sleep timer ("Until time" included), background audio
 - Listening history: streak, khatma progress, Activity, `Listed / Not Yet`
 

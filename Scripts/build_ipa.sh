@@ -193,6 +193,14 @@ if [ -d "$ROOT/Assets/reciters" ]; then
     cp "$ROOT"/Assets/reciters/*.jpg "$APP/reciters/"
 fi
 
+# The Mushaf's Uthmani face. `UIAppFonts` names it at the bundle root, and
+# Font.custom() resolves that name, so a subdirectory copy would register
+# nothing. The OFL notice travels with it.
+if [ -f "$ROOT/Assets/fonts/AmiriQuran.ttf" ]; then
+    cp "$ROOT/Assets/fonts/AmiriQuran.ttf" "$APP/AmiriQuran.ttf"
+    cp "$ROOT/Assets/fonts/AmiriQuran-OFL.txt" "$APP/AmiriQuran-OFL.txt"
+fi
+
 # App icon. CFBundleIcons -> CFBundlePrimaryIcon -> CFBundleIconFiles
 # ("AppIcon") resolves to files at the bundle root; iOS picks by suffix
 # (@3x/@2x/none) and uses -1024 for the App Store / large contexts. PNGs are
@@ -230,6 +238,12 @@ check_macho "$APPEX/QuranWidget" "widget binary"
 [ -f "$APP/QuranData/reciters.json" ]    || fail "missing app reciters.json"
 [ -f "$APP/QuranData/segments.json" ]    || fail "missing app segments.json"
 [ "$(stat -c%s "$APP/QuranData/segments.json")" -gt 1572864 ] || fail "segments.json suspiciously small"
+# The tajweed edition is the Mushaf's reason to exist. A missing file would
+# silently degrade every page to plain text, so it is a hard bundle failure.
+[ -f "$APP/QuranData/tajweed.json" ]     || fail "missing app tajweed.json"
+[ "$(stat -c%s "$APP/QuranData/tajweed.json")" -gt 2000000 ] || fail "tajweed.json suspiciously small"
+[ -f "$APP/AmiriQuran.ttf" ]             || fail "missing AmiriQuran.ttf"
+grep -q "AmiriQuran.ttf" "$APP/Info.plist" || fail "UIAppFonts missing from Info.plist"
 [ -f "$APPEX/chapters.json" ]            || fail "missing widget chapters.json"
 [ -f "$APPEX/reciters.json" ]            || fail "missing widget reciters.json"
 # Hero photographs must land at the bundle root under reciters/ (HeroImage

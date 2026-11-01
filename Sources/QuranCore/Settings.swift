@@ -14,6 +14,23 @@ public struct Settings: Codable, Equatable, Sendable {
     public var repeatMode: RepeatMode
     /// Arabic font size for Synced Text, in points (spec 5.2 / §7 `AA`).
     public var textSize: Double
+    /// Arabic font size for the Mushaf tab, in points. Separate from
+    /// `textSize` because the two screens have different jobs: Synced Text
+    /// follows one recitation a line at a time, while a mushaf page is read
+    /// continuously and wants a larger, calmer size by default.
+    public var mushafTextSize: Double
+    /// Colour the Mushaf by tajweed rule. Off means one ink, which some
+    /// readers prefer for long reading sessions.
+    public var mushafTajweed: Bool
+    /// Show the translation under each ayah in the Mushaf.
+    public var mushafTranslation: Bool
+    /// Where the Mushaf reader reopens. Unlike `resumeChapter` this is about
+    /// reading, not listening, so the two never fight over one position.
+    public var mushafChapter: Int
+    public var mushafAyah: Int
+    /// Whether the Mushaf has ever been opened, so the index can offer
+    /// "Continue" (even at 1:1) instead of "Start" on every fresh launch.
+    public var hasOpenedMushaf: Bool
     /// Timed Listening: `nil` is off. Stage 4 adds "until time".
     public var sleepMinutes: Int?
     /// Absolute deadline so a timer survives relaunch (spec 10).
@@ -36,6 +53,12 @@ public struct Settings: Codable, Equatable, Sendable {
                 rate: Double = 1.0,
                 repeatMode: RepeatMode = .off,
                 textSize: Double = SettingsStore.defaultTextSize,
+                mushafTextSize: Double = SettingsStore.defaultMushafTextSize,
+                mushafTajweed: Bool = true,
+                mushafTranslation: Bool = false,
+                mushafChapter: Int = 1,
+                mushafAyah: Int = 1,
+                hasOpenedMushaf: Bool = false,
                 sleepMinutes: Int? = nil,
                 sleepDeadline: Date? = nil,
                 resumeChapter: Int = 1,
@@ -46,12 +69,52 @@ public struct Settings: Codable, Equatable, Sendable {
         self.rate = rate
         self.repeatMode = repeatMode
         self.textSize = textSize
+        self.mushafTextSize = mushafTextSize
+        self.mushafTajweed = mushafTajweed
+        self.mushafTranslation = mushafTranslation
+        self.mushafChapter = mushafChapter
+        self.mushafAyah = mushafAyah
+        self.hasOpenedMushaf = hasOpenedMushaf
         self.sleepMinutes = sleepMinutes
         self.sleepDeadline = sleepDeadline
         self.resumeChapter = resumeChapter
         self.resumeMs = resumeMs
         self.favoriteReciterIDs = favoriteReciterIDs
         self.khatmaTargetSeconds = khatmaTargetSeconds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case reciterID, rate, repeatMode, textSize
+        case mushafTextSize, mushafTajweed, mushafTranslation
+        case mushafChapter, mushafAyah, hasOpenedMushaf
+        case sleepMinutes, sleepDeadline, resumeChapter, resumeMs
+        case favoriteReciterIDs, khatmaTargetSeconds
+    }
+
+    /// Hand-written so a settings file written before the Mushaf existed still
+    /// decodes. `SettingsStore.load` treats a decode failure as "start from
+    /// defaults", which would silently throw away a reciter choice, a khatma
+    /// goal and listening history preferences the moment this version first
+    /// launched. Every Mushaf key therefore has a default on read.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        reciterID = try values.decode(Int.self, forKey: .reciterID)
+        rate = try values.decode(Double.self, forKey: .rate)
+        repeatMode = try values.decode(RepeatMode.self, forKey: .repeatMode)
+        textSize = try values.decode(Double.self, forKey: .textSize)
+        mushafTextSize = try values.decodeIfPresent(Double.self, forKey: .mushafTextSize)
+            ?? SettingsStore.defaultMushafTextSize
+        mushafTajweed = try values.decodeIfPresent(Bool.self, forKey: .mushafTajweed) ?? true
+        mushafTranslation = try values.decodeIfPresent(Bool.self, forKey: .mushafTranslation) ?? false
+        mushafChapter = try values.decodeIfPresent(Int.self, forKey: .mushafChapter) ?? 1
+        mushafAyah = try values.decodeIfPresent(Int.self, forKey: .mushafAyah) ?? 1
+        hasOpenedMushaf = try values.decodeIfPresent(Bool.self, forKey: .hasOpenedMushaf) ?? false
+        sleepMinutes = try values.decodeIfPresent(Int.self, forKey: .sleepMinutes)
+        sleepDeadline = try values.decodeIfPresent(Date.self, forKey: .sleepDeadline)
+        resumeChapter = try values.decode(Int.self, forKey: .resumeChapter)
+        resumeMs = try values.decode(Int.self, forKey: .resumeMs)
+        favoriteReciterIDs = try values.decode([Int].self, forKey: .favoriteReciterIDs)
+        khatmaTargetSeconds = try values.decodeIfPresent(Int.self, forKey: .khatmaTargetSeconds)
     }
 }
 
@@ -69,6 +132,15 @@ public enum SettingsStore {
     public static let defaultTextSize: Double = 26
     public static let minimumTextSize: Double = 18
     public static let maximumTextSize: Double = 44
+
+    public static let defaultMushafTextSize: Double = 30
+    public static let minimumMushafTextSize: Double = 22
+    public static let maximumMushafTextSize: Double = 56
+
+    /// The Mushaf's A−/A+ step. Two points matches Synced Text's control, but
+    /// the Mushaf's range is wider because a full page of Uthmani script is
+    /// read at a glance rather than line by line.
+    public static let mushafTextSizeStep: Double = 2
 
     public static let `default` = Settings()
 
@@ -119,13 +191,22 @@ public enum SettingsStore {
 
         out.rate = PlaybackRules.sanitized(rate: out.rate)
         out.textSize = min(max(out.textSize, minimumTextSize), maximumTextSize)
+        out.mushafTextSize = min(max(out.mushafTextSize, minimumMushafTextSize),
+                                 maximumMushafTextSize)
 
         if chapterIDs.isEmpty {
             out.resumeChapter = max(1, out.resumeChapter)
-        } else if !chapterIDs.contains(out.resumeChapter) {
-            out.resumeChapter = chapterIDs[0]
+            out.mushafChapter = max(1, out.mushafChapter)
+        } else {
+            if !chapterIDs.contains(out.resumeChapter) {
+                out.resumeChapter = chapterIDs[0]
+            }
+            if !chapterIDs.contains(out.mushafChapter) {
+                out.mushafChapter = chapterIDs[0]
+            }
         }
         out.resumeMs = max(0, out.resumeMs)
+        out.mushafAyah = max(1, out.mushafAyah)
 
         // A heart for a reciter that is no longer in the bundle would render a
         // segment counting a row that cannot be shown, so it is dropped — but

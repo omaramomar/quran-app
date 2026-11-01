@@ -191,6 +191,7 @@ struct SettingsView: View {
                         .frame(height: 1)
 
                     sourceRow(label: "Translation", value: "M. Pickthall, bundled with the app")
+                    sourceRow(label: "Mushaf", value: "Uthmani-tajweed text, Quran.com (CC BY 4.0)")
                     sourceRow(label: "Audio and timings", value: "Bundled QuranData")
                 }
             }
@@ -213,7 +214,7 @@ struct SettingsView: View {
     private var appName: String {
         (Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String)
             ?? (Bundle.main.infoDictionary?["CFBundleName"] as? String)
-            ?? "Quran Player"
+            ?? "Quran"
     }
 
     private var appVersion: String {

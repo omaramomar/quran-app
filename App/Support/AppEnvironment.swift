@@ -15,8 +15,29 @@ final class AppEnvironment: ObservableObject {
     // MARK: - Navigation
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, reciters, settings
+        case home, reciters, mushaf, settings
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .home: return "Home"
+            case .reciters: return "Reciters"
+            case .mushaf: return "Mushaf"
+            case .settings: return "Settings"
+            }
+        }
+
+        /// Filled symbols, matching the system tab bar's selected treatment.
+        /// The bar has no separate "selected" icon set: white versus secondary
+        /// grey carries the state, exactly as it did before.
+        var systemImage: String {
+            switch self {
+            case .home: return "house.fill"
+            case .reciters: return "person.2.fill"
+            case .mushaf: return "book.closed.fill"
+            case .settings: return "gearshape.fill"
+            }
+        }
     }
 
     /// Now Playing is a full-screen cover (spec §4: it takes the whole screen).
@@ -149,6 +170,36 @@ final class AppEnvironment: ObservableObject {
 
     func isFavorite(reciter id: Int) -> Bool {
         settings.favoriteReciterIDs.contains(id)
+    }
+
+    // MARK: - Mushaf
+
+    /// The Mushaf's A−/A+ control. Clamping lives in `SettingsStore` too, but
+    /// doing it here as well means a held button cannot walk the value out of
+    /// range and wait for a later sanitise pass to snap it back.
+    func adjustMushafTextSize(by delta: Double) {
+        update {
+            $0.mushafTextSize = min(
+                max($0.mushafTextSize + delta, SettingsStore.minimumMushafTextSize),
+                SettingsStore.maximumMushafTextSize
+            )
+        }
+    }
+
+    /// Remembers where reading stopped. Called when the reader disappears
+    /// rather than on every scroll tick: a file write per ayah would put disk
+    /// I/O behind a gesture for no benefit.
+    func recordMushafPosition(chapter: Int, ayah: Int) {
+        guard chapter > 0, ayah > 0 else { return }
+        guard settings.mushafChapter != chapter
+            || settings.mushafAyah != ayah
+            || !settings.hasOpenedMushaf
+        else { return }
+        update {
+            $0.mushafChapter = chapter
+            $0.mushafAyah = ayah
+            $0.hasOpenedMushaf = true
+        }
     }
 
     // MARK: - Playback

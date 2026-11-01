@@ -52,12 +52,6 @@ struct ReadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.bgPrimary.ignoresSafeArea())
-        // Spec §7: the mini-player overlays the reading screen too — the
-        // same `.safeAreaInset` the tab root uses, so the scroll content
-        // ends above the bar rather than under it.
-        .safeAreaInset(edge: .bottom) {
-            MiniPlayerView(env: env)
-        }
         .task(id: SegmentsKey(chapter: chapter, reciter: activeReciter)) {
             await loadSegments()
         }

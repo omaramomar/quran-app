@@ -169,7 +169,7 @@ struct LastListenedView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             } else {
-                Text("Quran Player")
+                Text("Quran")
                     .font(Theme.nowPlayingTitle)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -205,7 +205,7 @@ struct LastListenedView: View {
     // screen and refuses to lay them out at a fixed point size.
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(entry.chapter?.nameSimple ?? "Quran Player")
+            Text(entry.chapter?.nameSimple ?? "Quran")
                 .font(.headline)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -224,7 +224,7 @@ struct LastListenedView: View {
     }
 
     private var inlineLabel: String {
-        guard let chapter = entry.chapter else { return "Quran Player" }
+        guard let chapter = entry.chapter else { return "Quran" }
         guard let reciter = entry.reciter else { return chapter.nameSimple }
         return "\(chapter.nameSimple) · \(reciter.displayName)"
     }
