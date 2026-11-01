@@ -166,7 +166,14 @@ struct MushafReaderView: View {
                     // The first layout pass has to exist before `scrollTo`
                     // can land on a row; one beat later it does.
                     try? await Task.sleep(nanoseconds: 120_000_000)
-                    let target = min(max(env.settings.mushafAyah, 1), verseCount)
+                    // Only the surah that was actually open resumes mid-page.
+                    // The footer's Previous/Next push a new chapter while
+                    // `mushafAyah` still belongs to the old one, and reusing
+                    // it would land Al-Kahf on ayah 110 because Al-Baqarah
+                    // stopped there.
+                    let target = env.settings.mushafChapter == chapter
+                        ? min(max(env.settings.mushafAyah, 1), verseCount)
+                        : 1
                     if target > 1 {
                         proxy.scrollTo(target, anchor: .top)
                     }
