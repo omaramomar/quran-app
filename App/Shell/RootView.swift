@@ -13,16 +13,15 @@ enum Route: Hashable {
     case mushaf(Int)
 }
 
-/// The four tabs plus the app's one bottom bar.
+/// The four tabs plus the persistent mini-player (spec §4, §8).
 ///
-/// The system tab bar is hidden and `BottomBarView` supplies both the tab
-/// strip and the now-playing strip on the same surface. That is the whole
-/// point of the layout: one bar at the bottom, permanently, instead of a
-/// mini-player stacked on top of a tab bar.
+/// The mini-player is attached as a `safeAreaInset` on each tab's stack rather
+/// than overlaid in a `ZStack`: that one call both floats it above the system
+/// tab bar and insets the scroll content behind it, so no screen needs to know
+/// the mini-player exists.
 ///
-/// The bar is a `safeAreaInset` on the `TabView` rather than an overlay, so
-/// every screen's scroll content ends above it without any screen knowing the
-/// bar exists — including new tabs added later.
+/// The bar itself is `MiniPlayerView` as it has always been — this view only
+/// decides where it is anchored.
 struct RootView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -45,9 +44,6 @@ struct RootView: View {
                 .tag(AppEnvironment.Tab.settings)
         }
         .tint(Theme.accent)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomBarView(env: env)
-        }
         .fullScreenCover(item: $env.cover) { cover in
             switch cover {
             case .nowPlaying:
@@ -72,8 +68,8 @@ struct RootView: View {
                     }
                 }
         }
-        // One bar only. Without this the system tab bar would still be laid
-        // out under the custom one, leaving two rows and an empty safe area.
-        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MiniPlayerView(env: env)
+        }
     }
 }

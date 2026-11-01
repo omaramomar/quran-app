@@ -52,6 +52,12 @@ struct ReadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.bgPrimary.ignoresSafeArea())
+        // Spec §7: the mini-player overlays the reading screen too. This
+        // screen lives in Now Playing (a fullScreenCover), outside the tab
+        // stacks, so it carries its own inset.
+        .safeAreaInset(edge: .bottom) {
+            MiniPlayerView(env: env)
+        }
         .task(id: SegmentsKey(chapter: chapter, reciter: activeReciter)) {
             await loadSegments()
         }

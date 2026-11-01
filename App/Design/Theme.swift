@@ -81,19 +81,6 @@ enum Theme {
     /// rather than as metadata.
     static let translation = Font.system(size: 14, weight: .regular)
 
-    // MARK: - Bottom bar
-
-    /// The tab glyph and its caption. One size each rather than per-tab
-    /// overrides: four destinations are one component, and the selected state
-    /// is communicated by colour alone — the way the system tab bar does it.
-    static let tabIcon = Font.system(size: 20, weight: .regular)
-    static let tabLabel = Font.system(size: 10, weight: .semibold)
-
-    /// Row height of the tab strip. 44 is the minimum target; 50 gives the
-    /// 20pt glyph and 10pt caption room to breathe without stretching the bar
-    /// that already sits above the home indicator.
-    static let tabRowHeight: CGFloat = 50
-
     // MARK: - Mushaf
 
     /// The bundled Amiri Quran face. `Font.custom` falls back to the system
