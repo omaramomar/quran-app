@@ -14,32 +14,69 @@ import SwiftUI
 /// does not pretend otherwise, which is what keeps card 2's promise true.
 struct NowPlayingView: View {
     @ObservedObject var env: AppEnvironment
-    @Environment(\.dismiss) private var dismiss
 
     private var engine: PlaybackEngine { env.engine }
 
-    var body: some View {
-        ZStack {
-            NowPlayingHero(reciterID: engine.reciterID ?? 0)
-                .ignoresSafeArea()
+    /// Height the pinned nav row occupies: one control plus its vertical
+    /// padding. Derived from the tokens that draw it rather than measured, so
+    /// the scroll viewport below it is correct on the first layout pass and
+    /// does not jump once.
+    private var navHeight: CGFloat { Theme.controlDiameter + Theme.spacingSm * 2 }
 
-            VStack(spacing: 0) {
-                topNav
-                Spacer(minLength: 12)
-                header
-                Spacer(minLength: 16)
-                scrubberBlock
-                controls
-                    .padding(.top, Theme.spacingSection)
-                if let message = engine.errorMessage {
-                    retryRow(message)
-                        .padding(.top, Theme.spacingMd)
+    var body: some View {
+        GeometryReader { proxy in
+            // The column is asked to *fill* the viewport when it fits and to
+            // grow past it when it does not. Everything below the nav is
+            // therefore inside one scroll view: on a 6.9" phone nothing
+            // scrolls (the spacers absorb the surplus and it looks exactly
+            // as designed), and on a short screen — or with the error row,
+            // or any larger type later — the content scrolls instead of
+            // overflowing the screen.
+            let columnHeight = max(proxy.size.height - navHeight, 0)
+
+            ZStack(alignment: .top) {
+                NowPlayingHero(reciterID: engine.reciterID ?? 0)
+                    .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    // Pinned, not part of the scroll content. The previous
+                    // layout put it inside the same flexible column as
+                    // everything else, so when the column's intrinsic height
+                    // exceeded the screen SwiftUI centred the overflow and
+                    // pushed this row up under the status bar — taking the
+                    // only exit from a `fullScreenCover` with it, which is
+                    // how users got trapped.
+                    topNav
+
+                    ScrollView(.vertical) {
+                        column
+                            .padding(.horizontal, Theme.spacingScreen)
+                            .padding(.bottom, Theme.spacingScreen)
+                            // `idealHeight` is the load-bearing half: a scroll
+                            // view proposes `nil`, and under a nil proposal a
+                            // flexible frame with only `minHeight` grows the
+                            // frame but still hands `nil` to its child — the
+                            // spacers would collapse and the whole column
+                            // would sit top-aligned with a dead band below the
+                            // cards. Supplying the ideal replaces that nil with
+                            // the viewport height, so the VStack is stretched
+                            // and the spacers distribute exactly as before. If
+                            // the column legitimately needs more (error row,
+                            // short screen), the VStack reports its own taller
+                            // height and the scroll view scrolls.
+                            .frame(minHeight: columnHeight,
+                                   idealHeight: columnHeight,
+                                   alignment: .top)
+                    }
+                    // No rubber-banding when the whole column already fits:
+                    // a static screen should not move under the finger.
+                    // Indicators stay at the system default — they only appear
+                    // while scrolling, so a screen that fits looks untouched,
+                    // and a screen that does not (short device, error row) says
+                    // so instead of silently clipping at the fold.
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                Spacer(minLength: 16)
-                cards
             }
-            .padding(.horizontal, Theme.spacingScreen)
-            .padding(.bottom, Theme.spacingScreen)
         }
         .background(Theme.bgPrimary)
         .preferredColorScheme(.dark)
@@ -60,16 +97,54 @@ struct NowPlayingView: View {
         )
     }
 
+    // MARK: - Content column
+
+    /// Everything that is allowed to scroll: title, scrubber, transport,
+    /// retry row, cards. The nav deliberately is not in here.
+    ///
+    /// The three spacers are the original vertical rhythm, unchanged: on a
+    /// screen with room to spare the column is stretched to the viewport and
+    /// they absorb the surplus, so the screen still composes exactly as it did
+    /// when the nav shared this stack. When the column does not fit they
+    /// collapse to their minimums and the scroll view takes over — which is
+    /// the whole difference from the old layout.
+    private var column: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: Theme.spacingMd)
+            header
+            Spacer(minLength: Theme.spacingScreen)
+            scrubberBlock
+            controls
+                .padding(.top, Theme.spacingSection)
+            if let message = engine.errorMessage {
+                retryRow(message)
+                    .padding(.top, Theme.spacingMd)
+            }
+            Spacer(minLength: Theme.spacingScreen)
+            cards
+        }
+    }
+
     // MARK: - Top navigation (overlay)
 
     private var topNav: some View {
         HStack {
             CircleControl(systemImage: "chevron.left", label: "Close") {
-                dismiss()
+                // Closes through the environment rather than `dismiss()`: the
+                // cover is an item binding there, so presentation has a single
+                // owner and no state can survive the dismissal. Playback is
+                // untouched — the engine is not part of presentation, which is
+                // why closing Now Playing leaves the recitation running behind
+                // the mini-player.
+                env.closeNowPlaying()
             }
+            .glassDisc()
             Spacer()
             moreMenu
+                .glassDisc()
         }
+        .padding(.horizontal, Theme.spacingScreen)
+        .padding(.vertical, Theme.spacingSm)
     }
 
     private var moreMenu: some View {

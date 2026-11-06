@@ -322,6 +322,15 @@ final class AppEnvironment: ObservableObject {
         cover = .nowPlaying
     }
 
+    /// Leaves Now Playing. Presentation only: the engine keeps playing, so
+    /// the mini-player is still there on the tab underneath. Clears
+    /// `isReading` too, because not every exit goes through the reading
+    /// sheet's own close button.
+    func closeNowPlaying() {
+        isReading = false
+        cover = nil
+    }
+
     // MARK: - Synced text (spec §7)
 
     func openReading() { isReading = true }

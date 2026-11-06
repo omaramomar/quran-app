@@ -155,6 +155,32 @@ struct PressableCircleStyle: ButtonStyle {
     }
 }
 
+/// Frosted disc behind a control that floats directly on photography.
+///
+/// `CircleControl`'s own fill is white at 14%, which only reads as a *shape*
+/// when what is behind it is dark. On the Now Playing hero — a mid-grey
+/// studio portrait — 14% white over 120/255 luminance is a barely visible
+/// disc with a white glyph on it. One `.ultraThinMaterial` disc underneath
+/// keeps the same glass language, guarantees the glyph has a dark backing
+/// (the cover forces dark mode, so the material resolves dark), and costs
+/// two 48pt blurs, not a full-screen one.
+struct GlassDisc: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+            )
+    }
+}
+
+extension View {
+    /// See `GlassDisc`.
+    func glassDisc() -> some View { modifier(GlassDisc()) }
+}
+
+
 // MARK: - Dual-weight scrubber (spec §5.3, §6)
 
 /// Elapsed portion is 4pt pure white, remaining is 2pt translucent grey, and
@@ -245,6 +271,17 @@ struct DualWeightScrubber: View {
 struct HeroImage: View {
     let reciterID: Int
 
+    /// Picks the 9:16 portrait (`reciters/{id}_hero.jpg`) instead of the
+    /// square list avatar (`reciters/{id}.jpg`).
+    ///
+    /// The two assets are not interchangeable. The square file is already
+    /// masked into a circle on black for a 34–64pt row thumbnail; stretching
+    /// it across a 393×852 screen blows it up roughly 2.2× and slices it to
+    /// the middle fifth, which is exactly what made the fullscreen portrait
+    /// look zoomed and cropped. Only full-bleed contexts pass `true` — the
+    /// mini-player and the list rows must keep the avatar.
+    var prefersHeroAsset: Bool = false
+
     /// Dark, earthy, low-saturation pairs. Deliberately no purple and no
     /// blue-purple gradient (spec §5.1); these read as "brown, moss, coffee,
     /// clay" against true black rather than as a brand colour.
@@ -277,17 +314,35 @@ struct HeroImage: View {
         }
     }
 
-    /// `reciters/{id}.jpg` from the bundle, if one has been supplied
-    /// (spec §5.4). None ship today, which is exactly why the gradient above
-    /// has to be a design rather than a placeholder.
+    /// `reciters/{id}_hero.jpg` in full-bleed contexts, otherwise the square
+    /// `reciters/{id}.jpg`. When a `_hero` portrait is missing the hero falls
+    /// through to the gradient, *not* to the avatar: a 1:1 avatar blown up to
+    /// fill a 9:19.5 screen is a zoomed slice of a circle, which is the defect
+    /// this split exists to prevent. Thumbnails never look for `_hero`, so the
+    /// mini-player and the list rows keep the exact asset they always had.
     private var photo: UIImage? {
-        guard let path = Bundle.main.path(forResource: "\(reciterID)",
+        let name = prefersHeroAsset ? "\(reciterID)_hero" : "\(reciterID)"
+        if let cached = Self.cache.object(forKey: name as NSString) {
+            return cached
+        }
+        guard let path = Bundle.main.path(forResource: name,
                                           ofType: "jpg",
                                           inDirectory: "reciters"),
               let image = UIImage(contentsOfFile: path)
         else { return nil }
+        Self.cache.setObject(image, forKey: name as NSString)
         return image
     }
+
+    /// Decoded portraits, kept across body passes.
+    ///
+    /// Now Playing observes the engine, whose position tick republishes four
+    /// times a second — so this lookup runs at 4 Hz while audio plays. Without
+    /// a cache that is four `Bundle.main.path` calls and four JPEG decodes of
+    /// a 784×1360 image per second, on the main thread, at exactly the moment
+    /// the user is dragging the scrubber. `NSCache` also drops the images
+    /// under memory pressure on its own.
+    private static let cache = NSCache<NSString, UIImage>()
 
     /// Two overlapping squares rotated 44° apart — an eight-point star, the
     /// geometric motif of the reference artwork, drawn rather than imported.
@@ -373,21 +428,35 @@ extension View {
 
 /// The hero used at full size in Now Playing.
 ///
+/// This is the one place the 9:16 `_hero` portrait is used: at 393×852 the
+/// square avatar has to be magnified ~2.2× to fill the screen and is cropped
+/// to a vertical slice, while the portrait asset is composed for this frame
+/// (head and shoulders, headroom above) and only loses the outer fifth.
+///
 /// The vignette is a literal reading of spec §5.1's `hero.vignette`
 /// `#000000 → #241A12` across the bottom half: the photo darkens to true
 /// black, then warms into `#241A12` at the bottom edge. That final brown is
 /// the whole point of the token — it is why the glass cards read as *tinted*
 /// rather than grey (spec §5.1, §6). Landing on black would make them grey.
+///
+/// The top stop exists for a reason the token list did not anticipate: every
+/// bundled portrait is shot on a mid-grey studio backdrop (mean luminance
+/// ≈ 120/255), which is far too bright for white nav glyphs and a white
+/// title. Without the scrim the close button is white-on-light-grey and is
+/// effectively invisible — the "there is no way out" report. It costs the top
+/// third of the portrait a little depth, which is why it stops at 0.40 where
+/// the original clear region began.
 struct NowPlayingHero: View {
     let reciterID: Int
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            HeroImage(reciterID: reciterID)
+            HeroImage(reciterID: reciterID, prefersHeroAsset: true)
 
             LinearGradient(
                 stops: [
-                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.58), location: 0),
+                    .init(color: .black.opacity(0.22), location: 0.18),
                     .init(color: .clear, location: 0.40),
                     .init(color: Theme.bgPrimary, location: 0.66),
                     .init(color: Theme.heroVignette, location: 1),
