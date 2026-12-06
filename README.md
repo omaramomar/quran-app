@@ -86,3 +86,8 @@ Ayah text, canonical page numbers and reciter metadata come from the
 Hafs v18, redistributed unmodified with its notice in `Resources/Fonts/`.
 
 No credentials, API keys or signing material are stored in this repository.
+
+## Downloads
+
+Signed-ready IPAs live in [`Releases/`](Releases/README.md). They are unsigned
+by design and are re-signed by Sideloadly or AltServer at install time.

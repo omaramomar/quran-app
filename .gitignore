@@ -33,3 +33,7 @@ build-ios/
 
 # Release artifacts live in Downloads, never in the repository
 Quran App V*.ipa
+
+# Release IPAs are shipped from Releases/ on purpose
+!Releases/
+!Releases/*.ipa

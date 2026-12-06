@@ -1,0 +1,22 @@
+# Releases
+
+Unsigned IPAs for sideloading. Each one is named `Quran App V<number>.ipa`.
+
+| Build | File | MD5 |
+| --- | --- | --- |
+| V33 | `Quran App V33.ipa` | `80acddce8b3bd6a2918db1d876616cd2` |
+
+V33 includes the justified RTL Mushaf, canonical 604-page numbering, the
+reference-matched cartouche/bismillah artwork and Tajweed palette.
+
+## Installing
+
+Download the IPA, then sideload it with Sideloadly or AltServer using your Apple
+ID. The binary is unsigned on purpose — Sideloadly signs it during install. A
+free Apple ID certificate expires after 7 days, so re-sideload weekly.
+
+To inspect a build before installing:
+
+```bash
+shasum -a 256 "Quran App V33.ipa"
+```
