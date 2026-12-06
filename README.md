@@ -89,5 +89,11 @@ No credentials, API keys or signing material are stored in this repository.
 
 ## Downloads
 
+Publishing a new build is one step after the IPA exists in Downloads:
+
+```bash
+python3 Scripts/release.py 34
+```
+
 Signed-ready IPAs live in [`Releases/`](Releases/README.md). They are unsigned
 by design and are re-signed by Sideloadly or AltServer at install time.
