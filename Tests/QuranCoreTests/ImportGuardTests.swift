@@ -19,8 +19,8 @@ final class ImportGuardTests: XCTestCase {
     }
 
     func testNoAppleOnlyFrameworksAreImported() throws {
-        let sources = packageRoot.appendingPathComponent("Sources")
-        // Sources/ holds one directory per target, so this has to recurse.
+        let sources = packageRoot.appendingPathComponent("Sources/Shared")
+        // Only the data layer must stay Apple-free; Sources/Shared/UI is app code.
         let files = try swiftFiles(under: sources)
 
         XCTAssertFalse(files.isEmpty, "no source files found under Sources/")
@@ -49,6 +49,7 @@ final class ImportGuardTests: XCTestCase {
         ) else { return [] }
         var found: [URL] = []
         for case let url as URL in enumerator where url.pathExtension == "swift" {
+            guard !url.path.contains("/UI/") else { continue }
             found.append(url)
         }
         return found

@@ -44,7 +44,7 @@ UA = {
 }
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-OUT_DIR = os.path.join(SCRIPT_DIR, "..", "QuranData")
+OUT_DIR = os.path.join(SCRIPT_DIR, "..", "Resources", "QuranData")
 SMOKE_DIR = os.path.join(SCRIPT_DIR, "..", "QuranData-smoke")
 
 SIZE_BUDGET_MB = 25

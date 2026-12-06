@@ -11,7 +11,7 @@ final class BundleRoundTripTests: XCTestCase {
             .deletingLastPathComponent()   // Tests/QuranCoreTests
             .deletingLastPathComponent()   // Tests
             .deletingLastPathComponent()   // package root
-            .appendingPathComponent("QuranData")
+            .appendingPathComponent("Resources").appendingPathComponent("QuranData")
             .appendingPathComponent(relative)
         return try Data(contentsOf: root)
     }

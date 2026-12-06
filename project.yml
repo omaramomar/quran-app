@@ -42,26 +42,27 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: Sources
 
       # A folder reference, not a group: the directory must arrive inside the
       # bundle as `QuranData/` so QuranBundleLoader.locate(in:) finds it.
       # Loader probes the flattened layout too, because this behaviour is the
       # one part of the build that cannot be checked without a Mac.
-      - path: QuranData
+      - path: Resources/QuranData
         type: folder
         buildPhase: resources
 
       # Compiled into both this target and the widget: one definition of the
       # suite name and of the snapshot, so the two sides of the boundary cannot
       # drift into writing different keys.
-      - path: Shared
+      - path: Sources/Shared/UI
 
-      # The Mushaf's Uthmani face. Flattened to the bundle root because
-      # `UIAppFonts` names it as `AmiriQuran.ttf`; the licence ships beside it
-      # because the SIL OFL requires redistribution of the notice.
-      - path: Assets/fonts/AmiriQuran.ttf
+      # The Mushaf's face, flattened to the bundle root because `UIAppFonts`
+      # names it there. The KFGQPC notice ships beside it because the font is
+      # redistributed unmodified.
+      - path: Resources/Fonts/UthmanicHafs1Ver18.ttf
         buildPhase: resources
-      - path: Assets/fonts/AmiriQuran-OFL.txt
+      - path: Resources/Fonts/KFGQPC-Uthmanic-HAFS-NOTICE.txt
         buildPhase: resources
 
     dependencies:
@@ -106,11 +107,10 @@ targets:
         # designed.
         UIRequiresFullScreen: true
 
-        # Registers the bundled Amiri Quran face. Without this entry
-        # `Font.custom` silently falls back to the system Arabic face and the
-        # mushaf loses its Uthmani shaping.
+        # Registers the bundled KFGQPC HAFS v18 face. Without this entry
+        # `UIFont(name:)` cannot resolve it and the reader refuses to draw.
         UIAppFonts:
-          - AmiriQuran.ttf
+          - UthmanicHafs1Ver18.ttf
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
 
@@ -169,17 +169,17 @@ targets:
     platform: iOS
     sources:
       - path: Widget
-      - path: Shared
-      - path: App/Design/Theme.swift
+      - path: Sources/Shared/UI/WidgetSnapshot.swift
+      - path: Sources/Shared/UI/Theme.swift
 
       # Only the two name tables — 19 KB. Added as individual files rather
       # than the QuranData folder reference, because that would put the whole
       # 6.7 MB dataset into a second bundle so a widget could print a surah
       # name. Flattened to the bundle root by the resources phase, which is
       # the layout `WidgetCatalog.load` probes first.
-      - path: QuranData/chapters.json
+      - path: Resources/QuranData/chapters.json
         buildPhase: resources
-      - path: QuranData/reciters.json
+      - path: Resources/QuranData/reciters.json
         buildPhase: resources
 
     dependencies:

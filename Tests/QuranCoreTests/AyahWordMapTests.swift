@@ -42,8 +42,8 @@ final class AyahWordMapTests: XCTestCase {
     /// method is too cheap to be worth suppressing that for.
     private func bundledChapters() throws -> [Chapter] {
         let root = Self.packageRoot
-        let ayahsData = try Data(contentsOf: root.appendingPathComponent("QuranData/ayahs.json"))
-        let segmentsData = try Data(contentsOf: root.appendingPathComponent("QuranData/segments.json"))
+        let ayahsData = try Data(contentsOf: root.appendingPathComponent("Resources/QuranData/ayahs.json"))
+        let segmentsData = try Data(contentsOf: root.appendingPathComponent("Resources/QuranData/segments.json"))
         let ayahs = try JSONDecoder().decode([String: [String]].self, from: ayahsData)
         let segments = try JSONDecoder().decode(SegmentsFile.self, from: segmentsData)
 

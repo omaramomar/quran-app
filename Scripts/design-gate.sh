@@ -31,9 +31,9 @@ note() { printf '  \033[33m!\033[0m %s\n' "$1"; warn=$((warn + 1)); }
 
 # Files whose whole job is to hold a design decision. Naming a colour or a
 # font size anywhere else means a second visual language is being born.
-DESIGN_FILES="App/Design/Theme.swift App/Design/Components.swift"
-SCREENS=$(find App/Screens App/Shell App/Support -name '*.swift' -type f 2>/dev/null | sort)
-UI=$(printf '%s\n%s\n' "$SCREENS" "$(find Widget Shared -name '*.swift' -type f 2>/dev/null | sort)" | sed '/^$/d')
+DESIGN_FILES="Sources/Shared/UI/Theme.swift Sources/Shared/UI/Components.swift"
+SCREENS=$({ find App -name '*.swift' -type f; find Sources -mindepth 2 -name '*.swift' -type f; } 2>/dev/null | grep -vE 'Theme\.swift|Components\.swift' | sort)
+UI=$(printf '%s\n%s\n' "$SCREENS" "$(find Widget -name '*.swift' -type f 2>/dev/null | sort)" | sed '/^$/d')
 
 # ---------------------------------------------------------------------------
 echo "1. Syntax (swift-frontend -parse)"
@@ -94,7 +94,7 @@ fi
 # ---------------------------------------------------------------------------
 echo "5. Tokens: declared == used"
 # Tokens are both stored (`static let`) and computed (`static func syncedTextSize(_:)`).
-declared=$(grep -oE "static (let|func) [a-zA-Z0-9]+" App/Design/Theme.swift | awk '{print $3}' | sort -u)
+declared=$(grep -oE "static (let|func) [a-zA-Z0-9]+" Sources/Shared/UI/Theme.swift | awk '{print $3}' | sort -u)
 undeclared=0
 for token in $(grep -rhoE "Theme\.[a-zA-Z0-9]+" $UI | sed 's/Theme\.//' | sort -u); do
     if ! grep -qx "$token" <<< "$declared"; then

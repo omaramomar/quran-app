@@ -8,10 +8,15 @@ two orthographies, and the tajweed edition's is not byte-identical to
 ``ayahs.json`` (e.g. ١:٦ uses ٲ where ayahs.json uses ٰ), so spans cannot be
 indexed against the local text. The edition's own characters are stored.
 
+The markup nests: a silent letter can carry its own ``<tajweed>`` inside a
+madd run (2:190 does), so the runs are read with an HTML parser and a stack.
+A regular expression stops at the inner closing tag and leaves raw markup in
+the verse, which is what the previous version of this script did.
+
 Stored form, per ayah, is a single string where a rule run is wrapped in
 ``\\x01<rule index>\\x02 … \\x03``. This is ~35% smaller than the HTML and needs
-no regular expression at launch: ``Tajweed.spans(from:)`` in QuranCore walks
-the string once.
+no regular expression at launch: ``Tajweed.segments(from:rules:)`` in
+QuranCore walks the string once.
 
     python3 Scripts/fetch_tajweed.py            # writes QuranData/tajweed.json
     python3 Scripts/fetch_tajweed.py --check    # verify the file is current
@@ -24,35 +29,84 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 API = "https://api.quran.com/api/v4/quran/verses/uthmani_tajweed"
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "QuranData" / "tajweed.json"
+OUT = ROOT / "Resources" / "QuranData" / "tajweed.json"
 
-TAG = re.compile(r"<tajweed class=([a-z_]+)>(.*?)</tajweed>", re.S)
-END = re.compile(r"<span class=end>.*?</span>", re.S)
-ANY_TAG = re.compile(r"<[^>]+>")
+# One verse ships malformed markup: the opening `<tajweed>` of a madd run is
+# missing, which leaves a stray `>` and an unmatched closing tag in the middle
+# of 32:3. The letters themselves are intact, so the tag is restored rather
+# than the verse rewritten; without this the page shows a `>` in the Quran.
+UPSTREAM_REPAIRS = {
+    "32:3": [
+        (
+            "فْتَرَ>ٮٰ</tajweed>",
+            "فْتَرَ<tajweed class=madda_normal>ٮٰ</tajweed>",
+        )
+    ],
+}
+
+
+class Runs(HTMLParser):
+    """Collects ``(rule, text)`` runs from the edition's markup.
+
+    ``<tajweed>`` opens a run and ``</tajweed>`` closes it; the innermost open
+    run owns the text, which is what makes a silent letter inside a madd span
+    come out as its own run instead of as literal markup. ``<span class=end>``
+    is the ayah number, which the app draws itself, so it is skipped.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.open_runs: list[str | None] = []
+        self.skipping = 0
+        self.runs: list[tuple[str | None, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "tajweed":
+            self.open_runs.append(dict(attrs).get("class"))
+        elif tag == "span" and dict(attrs).get("class") == "end":
+            self.skipping += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "tajweed":
+            if self.open_runs:
+                self.open_runs.pop()
+        elif tag == "span" and self.skipping:
+            self.skipping -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self.skipping or not data:
+            return
+        rule = self.open_runs[-1] if self.open_runs else None
+        # The parser may hand one run over in several chunks (an entity, an
+        # inner tag boundary); they are one run unless the rule changed.
+        if self.runs and self.runs[-1][0] == rule:
+            self.runs[-1] = (rule, self.runs[-1][1] + data)
+        else:
+            self.runs.append((rule, data))
 
 
 def encode(text: str, rules: list[str], index: dict[str, int]) -> str:
     """Replace every rule run with a marker run; drop the ayah-end marker."""
-    text = END.sub("", text).rstrip()
+    parser = Runs()
+    parser.feed(text)
+    parser.close()
     out: list[str] = []
-    pos = 0
-    for match in TAG.finditer(text):
-        out.append(text[pos : match.start()])
-        rule = match.group(1)
+    for rule, run in parser.runs:
+        if rule is None:
+            out.append(run)
+            continue
         if rule not in index:
             index[rule] = len(rules)
             rules.append(rule)
-        out.append(f"\x01{index[rule]}\x02{match.group(2)}\x03")
-        pos = match.end()
-    out.append(text[pos:])
-    return "".join(out)
+        out.append(f"\x01{index[rule]}\x02{run}\x03")
+    return "".join(out).rstrip()
 
 
 def build() -> dict:
@@ -70,9 +124,10 @@ def build() -> dict:
     chapters: dict[str, list[str]] = {}
     for verse in verses:
         chapter = int(verse["verse_key"].split(":")[0])
-        chapters.setdefault(str(chapter), []).append(
-            encode(verse["text_uthmani_tajweed"], rules, index)
-        )
+        text = verse["text_uthmani_tajweed"]
+        for broken, fixed in UPSTREAM_REPAIRS.get(verse["verse_key"], ()):
+            text = text.replace(broken, fixed)
+        chapters.setdefault(str(chapter), []).append(encode(text, rules, index))
     if list(chapters) != [str(i) for i in range(1, 115)]:
         raise SystemExit("chapter ids are not 1...114")
 

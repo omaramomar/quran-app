@@ -1,102 +1,88 @@
 # Quran
 
-A private, offline-capable Quran audio player for iOS. SwiftUI, **zero third-party
-dependencies**, no paid account anywhere in the toolchain.
+An offline-capable Quran player for iOS. SwiftUI, CoreText, **zero third-party
+dependencies**, and no paid account anywhere in the toolchain.
 
-- Streams full-surah audio by default, downloads on command, and opens in airplane mode
-- Synced text with word-level highlight, auto-scroll that follows the recitation, share sheet
-- Mushaf tab: Uthmani script, adjustable size, tajweed colouring, optional translation
-- One permanent bottom bar: now-playing strip and the four tabs on a single surface
-- Home and lock-screen widgets, sleep timer ("Until time" included), background audio
-- Listening history: streak, khatma progress, Activity, `Listed / Not Yet`
+- **Mushaf** — Uthmani script, canonical 604-page numbering, tajweed colouring,
+  adjustable text size, optional translation
+- **Audio** — full-surah streaming by default, downloads for airplane mode,
+  word-level synced text, auto-scroll, sleep timer
+- **Library** — surah browser, reciters, bookmarks/history, share sheet
+- **Widgets** — home and lock screen, with "Back to play" deep links
 
-## Building it — there is no Mac
+## Repository layout
 
-The `.ipa` is built **on this Linux box** — no Mac, no CI, no paid account.
-Everything is unsigned (`CODE_SIGNING_ALLOWED=NO`): AltServer re-signs with
-your Apple ID at sideload time, and a free Apple ID's certificate expires
-every 7 days, so re-sideload weekly.
+```
+Quran/
+├── App/
+│   ├── QuranApp.swift              # @main entry point
+│   └── ContentView.swift           # root tab shell
+├── Sources/
+│   ├── Mushaf/                     # pages, glyph layout, tajweed legend
+│   ├── Audio/                      # playback, downloads, now playing
+│   ├── Bookmarks/                  # listening history
+│   ├── Search/                     # surah browser
+│   ├── Settings/                   # preferences and local storage
+│   ├── Reciters/                   # reciter catalogue
+│   └── Shared/                     # QuranCore data layer + shared UI
+├── Resources/
+│   ├── Assets.xcassets/            # app icon, artwork, reciter photos
+│   ├── Fonts/                      # KFGQPC Uthmani Hafs v18
+│   └── QuranData/                  # ayahs, tajweed, timings, page map
+├── Widget/                         # WidgetKit extension
+├── Tests/                          # XCTest suites
+├── Scripts/                        # fetch, package, and verify tooling
+├── README.md
+├── CHANGELOG.md
+├── LICENSE
+└── .gitignore
+```
 
-### One-time setup
+`Sources/Shared/*.swift` is the pure Swift data layer (`QuranCore`); the UI in
+`Sources/Shared/UI/` and the domain folders builds into the app target. That
+keeps the test suite Apple-framework-free and the widget small.
 
-1. **Xcode .xip** at `/home/omar/xcode_build/Xcode_26.6_Universal.xip` (~3 GB).
-2. **Swift 6.4 toolchain** at
-   `~/.local/share/swift-6.4.0/swift-6.4.0-RELEASE-ubuntu26.04-ios` — the
-   `-ios` variant; the plain toolchain's Linux `os`/`dispatch` stub headers
-   break the iOS build.
-3. **Extract the SDK + compiler-rt slice** (~10 min, a few GB of disk):
+## Building
+
+The build runs on Linux against an extracted iOS SDK — no Mac and no CI. The
+output is **unsigned**; Sideloadly or AltServer re-signs it with an Apple ID at
+install time (a free certificate lasts 7 days, so re-sideload weekly).
+
+One-time setup: an Xcode `.xip` on disk and the Swift 6.4 `-ios` toolchain.
+Use the plain toolchain and the SDK's `os`/`dispatch` stub headers break the
+iOS build.
 
 ```bash
-python3 Scripts/extract_sdk.py /home/omar/xcode_build/Xcode_26.6_Universal.xip .ios-sdk
+python3 Scripts/extract_sdk.py /path/to/Xcode.xip .ios-sdk
 python3 Scripts/patch_sdk.py  .ios-sdk/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk
-python3 Scripts/recover_stubs.py    # restore xip-deduplicated files via SHA-1 join
-python3 Scripts/extract_clangrt.py  /home/omar/xcode_build/Xcode_26.6_Universal.xip
-```
+python3 Scripts/recover_stubs.py
+python3 Scripts/extract_clangrt.py /path/to/Xcode.xip
 
-### Build
-
-```bash
-SWIFT_TOOLCHAIN=~/.local/share/swift-6.4.0/swift-6.4.0-RELEASE-ubuntu26.04-ios \
-  bash Scripts/build_ipa.sh \
+export SWIFT_TOOLCHAIN=~/.local/share/swift-6.4.0/swift-6.4.0-RELEASE-ubuntu26.04-ios
+bash Scripts/build_ipa.sh \
   "$PWD/.ios-sdk/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
-# → QuranPlayer.ipa
 ```
 
-Install: AltServer tray icon → **Shift+click → "Sideload .ipa…"**
-([Sideloadly] works too). No `_CodeSignature` inside the IPA is expected —
-AltServer signs on install.
+Install the resulting `QuranPlayer.ipa` with Sideloadly. Release IPAs are named
+`Quran App V<number>.ipa` and are deliberately not committed.
 
-### Why the linker needs hand-holding
-
-The Linux toolchain hands darwin linking to a tool named `ld`;
-`Scripts/build_ipa.sh` puts a wrapper by that name on `PATH` that execs the
-toolchain's `ld64.lld` (Mach-O flavor, selected via argv[0]) with
-`-platform_version ios …` injected, and appends the arm64 slice of Xcode's
-`libclang_rt.ios.a` (`.ios-sdk/clangrt/`). Swift's `#available` calls
-`___isPlatformVersionAtLeast`, which no SDK tbd declares — it lives in
-compiler-rt's `os_version_check.c.o`, which Xcode links into every binary it
-builds. Also worth knowing: the Xcode 26 iOS SDK ships no `usr/lib/system/`
-at all — all 36 reexported system stubs are inlined as extra YAML documents
-inside `usr/lib/libSystem.B.tbd`.
-
-The `.github/workflows/build.yml` macOS-runner path still exists for
-reference, but the local build above is the one used.
-
-## Pushing from this machine
-
-The repo has no remote yet. One-time setup:
+## Tests
 
 ```bash
-# GitHub → Settings → Developer settings → Personal access token (contents: read/write)
-git remote add origin git@github.com:<you>/quran-player.git   # or https URL
-git push -u origin main
+bash Scripts/linux-test.sh                    # full suite
+bash Scripts/linux-test.sh --filter MushafTests
+bash Scripts/parse-check.sh $(find App Sources -name '*.swift')
+bash Scripts/design-gate.sh                   # design-token and a11y checks
 ```
 
-Use a **private** repository.
+Nine legacy audio-timing tests fail until timing data is fetched for the two
+reciters that are still 404 upstream; the Mushaf and data-loader suites pass.
 
-## Verifying before you push
+## Data and attribution
 
-```bash
-bash Scripts/design-gate.sh                   # design rules + syntax, blocking
-bash Scripts/parse-check.sh                   # every Swift file parses
-bash Scripts/linux-test.sh                    # QuranCore tests
-python3 -m unittest Scripts.test_fetch_data   # data pipeline tests
-```
+Ayah text, canonical page numbers and reciter metadata come from the
+[AlQuran Cloud API](https://alquran.cloud/api); tajweed segments from
+[quran.com](https://quran.com). The bundled face is KFGQPC Uthmanic Script
+Hafs v18, redistributed unmodified with its notice in `Resources/Fonts/`.
 
-CI runs the test suites and then compiles; `design-gate.sh`/`parse-check.sh` are the
-local-only checks that stand in for the design review this machine cannot perform.
-
-## Layout
-
-| Path | What |
-|---|---|
-| `Sources/QuranCore/` | Platform-independent logic — models, timing lookup, history, settings. Foundation only. |
-| `App/` | The SwiftUI app. Every colour, font and radius lives in `App/Design/Theme.swift`. |
-| `Widget/`, `Shared/` | The widget extension and the `UserDefaults` App Group bridge. |
-| `QuranData/` | The bundled dataset, generated by `Scripts/fetch_data.py` and validated by its tests. |
-| `docs/superpowers/` | Design spec and per-stage implementation plans. |
-
-Stages 1–4 are complete (core → player UI → synced text + widgets → listening
-intelligence). Spec: `docs/superpowers/specs/2026-09-25-quran-audio-player-design.md`.
-
-[Sideloadly]: https://sideloadly.io
+No credentials, API keys or signing material are stored in this repository.

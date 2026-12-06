@@ -162,6 +162,16 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(PlaybackRules.rates.contains(PlaybackRules.sanitized(rate: 2.7)))
     }
 
+    /// Home's chips and Now Playing's menu both read this list, so it is the
+    /// single place the advertised spans can be wrong. Ascending, positive,
+    /// and exactly the five spec 3.4 values.
+    func testSleepDurationsAreExactlyTheFiveSpecifiedSpans() {
+        XCTAssertEqual(PlaybackRules.sleepDurations.map(\.minutes), [30, 60, 180, 300, 480])
+        XCTAssertEqual(PlaybackRules.sleepDurations.map(\.label), ["30m", "1h", "3h", "5h", "8h"])
+        XCTAssertEqual(Set(PlaybackRules.sleepDurations.map(\.id)).count,
+                       PlaybackRules.sleepDurations.count)
+    }
+
     func testChapterOrderingWrapsAroundTheMushaf() {
         let ids = Array(1...114)
         XCTAssertEqual(PlaybackRules.nextChapter(after: 114, chapterIDs: ids), 1)

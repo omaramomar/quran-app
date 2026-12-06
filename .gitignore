@@ -30,3 +30,6 @@ __pycache__/
 # Local Linux build outputs (Scripts/extract_sdk.py, Scripts/build_ipa.sh)
 .ios-sdk/
 build-ios/
+
+# Release artifacts live in Downloads, never in the repository
+Quran App V*.ipa

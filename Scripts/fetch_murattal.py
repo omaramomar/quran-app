@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.request import Request, urlopen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TIMINGS = os.path.join(ROOT, "QuranData", "timings")
+TIMINGS = os.path.join(ROOT, "Resources", "QuranData", "timings")
 UA = {"User-Agent": "Mozilla/5.0 (quran-player build)"}
 
 QURAN_DOT_COM = {
@@ -37,7 +37,7 @@ DERIVED = {
     52: ("Maher Al-Muaiqly", "MaherAlMuaiqly128kbps"),
 }
 
-chapters = json.load(open(os.path.join(ROOT, "QuranData", "chapters.json")))
+chapters = json.load(open(os.path.join(ROOT, "Resources", "QuranData", "chapters.json")))
 verses = {int(c["id"]): c["verses_count"] for c in chapters}
 
 

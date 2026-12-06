@@ -7,7 +7,7 @@
 # drift — bundle IDs, product names, plists and resources all come from there):
 #   1. QuranCore -> static library + .swiftmodule   (Swift 6 mode, as SwiftPM)
 #   2. App       -> app executable                  (Swift 5 mode, per spec)
-#   3. Widget    -> appex executable                (Widget/ + Shared/ + Theme)
+#   3. Widget    -> appex executable                (Widget/ + Shared UI/)
 #   4. assemble  -> Payload/QuranPlayer.app with PlugIns/QuranWidget.appex
 #   5. package   -> QuranPlayer.ipa (unsigned; Sideloadly re-signs later)
 #
@@ -127,7 +127,7 @@ COMMON=(-target "$TRIPLE" -sdk "$SDK" -module-cache-path "$OUT/module-cache")
 
 echo "==> [1/5] QuranCore (Swift 6 mode)"
 mkdir -p "$OUT/lib"
-mapfile -t QC_SRC < <(find "$ROOT/Sources/QuranCore" -name '*.swift' | sort)
+mapfile -t QC_SRC < <(find "$ROOT/Sources/Shared" -maxdepth 1 -name '*.swift' | sort)
 run_step quran-core "$SWIFTC" "${COMMON[@]}" \
     -module-name QuranCore -swift-version 6 -parse-as-library \
     -O -whole-module-optimization \
@@ -138,7 +138,10 @@ run_step quran-core "$SWIFTC" "${COMMON[@]}" \
 echo "    compiled ${#QC_SRC[@]} files"
 
 echo "==> [2/5] app executable (Swift 5 mode)"
-mapfile -t APP_SRC < <(find "$ROOT/App" "$ROOT/Shared" -name '*.swift' | sort)
+mapfile -t APP_SRC < <({
+    find "$ROOT/App" -name '*.swift'
+    find "$ROOT/Sources" -mindepth 2 -name '*.swift'
+} | sort)
 run_step app "$SWIFTC" "${COMMON[@]}" \
     -module-name QuranPlayer -swift-version 5 -parse-as-library \
     -O -whole-module-optimization \
@@ -149,8 +152,9 @@ echo "    compiled ${#APP_SRC[@]} files"
 
 echo "==> [3/5] widget executable"
 mapfile -t WID_SRC < <({
-    find "$ROOT/Widget" "$ROOT/Shared" -name '*.swift'
-    echo "$ROOT/App/Design/Theme.swift"
+    find "$ROOT/Widget" -name '*.swift'
+    echo "$ROOT/Sources/Shared/UI/Theme.swift"
+    echo "$ROOT/Sources/Shared/UI/WidgetSnapshot.swift"
 } | sort)
 run_step widget "$SWIFTC" "${COMMON[@]}" \
     -module-name QuranWidget -swift-version 5 -parse-as-library \
@@ -180,33 +184,40 @@ subst_plist "$ROOT/Widget/Info.plist" QuranWidget "$WIDGET_ID" QuranWidget  > "$
 # QuranData arrives as a folder reference (loader probes QuranData/<file>);
 # the widget deliberately gets only the two 19 KB name tables, flattened at
 # the bundle root (WidgetCatalog.load probes there first).
-cp -R "$ROOT/QuranData" "$APP/QuranData"
-cp "$ROOT/QuranData/chapters.json" "$APPEX/chapters.json"
-cp "$ROOT/QuranData/reciters.json" "$APPEX/reciters.json"
+cp -R "$ROOT/Resources/QuranData" "$APP/QuranData"
+cp "$ROOT/Resources/QuranData/chapters.json" "$APPEX/chapters.json"
+cp "$ROOT/Resources/QuranData/reciters.json" "$APPEX/reciters.json"
 
 # Reciter hero photographs. HeroImage probes `Bundle.main` for
-# `reciters/{id}.jpg` (App/Design/Components.swift), so they must sit at the
+# `reciters/{id}.jpg` (Sources/Shared/UI/Components.swift), so they must sit at the
 # app bundle root — NOT under QuranData/. Reciters without a photo (ids 88,
 # 52) fall back to the designed gradient; that is intentional, not missing.
-if [ -d "$ROOT/Assets/reciters" ]; then
+if [ -d "$ROOT/Resources/Assets.xcassets/Reciters" ]; then
     mkdir -p "$APP/reciters"
-    cp "$ROOT"/Assets/reciters/*.jpg "$APP/reciters/"
+    cp "$ROOT"/Resources/Assets.xcassets/Reciters/*.jpg "$APP/reciters/"
 fi
 
-# The Mushaf's Uthmani face. `UIAppFonts` names it at the bundle root, and
-# Font.custom() resolves that name, so a subdirectory copy would register
-# nothing. The OFL notice travels with it.
-if [ -f "$ROOT/Assets/fonts/AmiriQuran.ttf" ]; then
-    cp "$ROOT/Assets/fonts/AmiriQuran.ttf" "$APP/AmiriQuran.ttf"
-    cp "$ROOT/Assets/fonts/AmiriQuran-OFL.txt" "$APP/AmiriQuran-OFL.txt"
+# The Mushaf's face. `UIAppFonts` names it at the bundle root, and
+# UIFont(name:) resolves it there, so a subdirectory copy would register
+# nothing. The notice travels with it because the font is redistributed
+# unmodified.
+if [ -f "$ROOT/Resources/Fonts/UthmanicHafs1Ver18.ttf" ]; then
+    cp "$ROOT/Resources/Fonts/UthmanicHafs1Ver18.ttf" "$APP/UthmanicHafs1Ver18.ttf"
+    cp "$ROOT/Resources/Fonts/KFGQPC-Uthmanic-HAFS-NOTICE.txt" "$APP/KFGQPC-Uthmanic-HAFS-NOTICE.txt"
+fi
+
+# The surah cartouche and bismillah artwork. `Image(name)` resolves a bare
+# bundle image at the root, same as the font and the icon files.
+if [ -d "$ROOT/Resources/Assets.xcassets/MushafArtwork" ]; then
+    cp "$ROOT"/Resources/Assets.xcassets/MushafArtwork/*.png "$APP/"
 fi
 
 # App icon. CFBundleIcons -> CFBundlePrimaryIcon -> CFBundleIconFiles
 # ("AppIcon") resolves to files at the bundle root; iOS picks by suffix
 # (@3x/@2x/none) and uses -1024 for the App Store / large contexts. PNGs are
 # RGB, no alpha — a transparent icon is rejected at sign time.
-if [ -d "$ROOT/Assets/AppIcon" ]; then
-    cp "$ROOT"/Assets/AppIcon/AppIcon*.png "$APP/"
+if [ -d "$ROOT/Resources/Assets.xcassets/AppIcon.appiconset" ]; then
+    cp "$ROOT"/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon*.png "$APP/"
 fi
 
 echo "==> [5/5] package ipa"
@@ -242,8 +253,8 @@ check_macho "$APPEX/QuranWidget" "widget binary"
 # silently degrade every page to plain text, so it is a hard bundle failure.
 [ -f "$APP/QuranData/tajweed.json" ]     || fail "missing app tajweed.json"
 [ "$(stat -c%s "$APP/QuranData/tajweed.json")" -gt 2000000 ] || fail "tajweed.json suspiciously small"
-[ -f "$APP/AmiriQuran.ttf" ]             || fail "missing AmiriQuran.ttf"
-grep -q "AmiriQuran.ttf" "$APP/Info.plist" || fail "UIAppFonts missing from Info.plist"
+[ -f "$APP/UthmanicHafs1Ver18.ttf" ] || fail "missing UthmanicHafs1Ver18.ttf"
+grep -q "UthmanicHafs1Ver18.ttf" "$APP/Info.plist" || fail "UIAppFonts missing the Uthmani face"
 [ -f "$APPEX/chapters.json" ]            || fail "missing widget chapters.json"
 [ -f "$APPEX/reciters.json" ]            || fail "missing widget reciters.json"
 # Hero photographs must land at the bundle root under reciters/ (HeroImage

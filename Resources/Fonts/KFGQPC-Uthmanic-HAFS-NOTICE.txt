@@ -1,0 +1,31 @@
+KFGQPC HAFS Uthmanic Script (v18)
+=================================
+
+Family:      KFGQPC HAFS Uthmanic Script
+PostScript:  KFGQPCHAFSUthmanicScript-Regula
+File:        UthmanicHafs1Ver18.ttf (unmodified)
+
+Copyright (c) King Fahd Glorious Quran Printing Complex (KFGQPC), Madinah.
+The font is the Complex's Uthmani Hafs face, distributed for rendering the
+Quran text; it is bundled here so the Mushaf renders offline and does not
+depend on a system-installed Quran font.
+
+Obtained from:
+https://github.com/quran/quran.com-frontend-next
+public/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.ttf
+
+This v18 build is the later release of the same design as the earlier
+KFGQPCUthmanicScriptHAFS.otf the app first shipped: 790 of the 881 glyphs the
+two builds share are byte-identical, and the hhea/OS-2 line metrics agree. It
+implements marks that build mapped to a shared placeholder, including U+06ED
+(small low meem, 99 places in the bundled edition) and U+06EA.
+
+Four spellings in the bundled tajweed edition are outside this face's own
+orthography: U+0672, U+06DF, U+06E3 and U+06EB. The app presents them at
+render time as U+0670, U+06E0, U+06DC and U+06EC, the code points the same
+publisher's plain/QPC Hafs text uses for the same marks (1,560/1,561, 66/66,
+52:37 and 12:11 respectively). The font file itself is not modified.
+
+The app bundles no other KFGQPC material. The Quran text itself comes from
+Quran.com's Uthmani-tajweed edition (CC BY 4.0); that attribution lives on the
+About screen, not in this file.
