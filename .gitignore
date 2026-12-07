@@ -37,3 +37,6 @@ Quran App V*.ipa
 # Release IPAs are shipped from Releases/ on purpose
 !Releases/
 !Releases/*.ipa
+
+# Local fetch cache for derived ayah timings
+Resources/QuranData/timings/.ayah-sizes-*.json

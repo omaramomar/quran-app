@@ -174,31 +174,37 @@ enum MushafTextLayout {
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
 
-        // No justification, by any route. A justified right-to-left line comes
-        // back from CoreText with its glyphs in logical order and increasing x,
-        // so the words read left to right and their marks land beside the
-        // letters instead of on them. It is the one thing in this pipeline that
-        // can re-order an Arabic line, so the page is right-aligned instead:
-        // lines hang from the right margin and stay ragged on the left.
+        // Right-to-left, right-aligned, never justified. A justified line
+        // stretches the space between words far beyond the face's own space
+        // advance; in Arabic that is not typesetting, it is a row of isolated
+        // words. The line breaks themselves come from CoreText, which wraps
+        // at word boundaries and never splits a word.
         //
-        // Each line's own typographic bounds, not the font's: a line that
-        // carries a fallback glyph reserves a taller box, and the page has to
-        // include it.
+        // One ascent for the whole paragraph: a per-line ascent makes the
+        // baseline jitter whenever one line happens to carry a taller mark.
+        // The page reserves the tallest box for every line.
         var tops: [CGFloat] = []
         var ascents: [CGFloat] = []
         var bottoms: [CGFloat] = []
         tops.reserveCapacity(lines.count)
         ascents.reserveCapacity(lines.count)
         bottoms.reserveCapacity(lines.count)
+        var descents: [CGFloat] = []
+        descents.reserveCapacity(lines.count)
         for (index, line) in lines.enumerated() {
             var ascent: CGFloat = 0
             var descent: CGFloat = 0
             var leading: CGFloat = 0
             CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
-            let top = frameHeight - origins[index].y - ascent
-            tops.append(top)
             ascents.append(ascent)
-            bottoms.append(top + ascent + descent + leading)
+            descents.append(descent + leading)
+        }
+        let uniformAscent = ascents.max() ?? 0
+        let uniformDescent = descents.max() ?? 0
+        for (index, _) in lines.enumerated() {
+            let top = frameHeight - origins[index].y - uniformAscent
+            tops.append(top)
+            bottoms.append(top + uniformAscent + uniformDescent)
         }
 
         // Normalise so the paragraph starts at zero: the first line's leading
@@ -284,7 +290,7 @@ enum MushafTextLayout {
                         // one ascent below it. Adding it back is what keeps the
                         // first line of a page from being drawn at its very
                         // top edge, with the ascenders clipped away.
-                        baseline: tops[index] - top + ascents[index],
+                        baseline: tops[index] - top + uniformAscent,
                         // The words are placed right to left from the line's
                         // right edge, so where CoreText put the line — and
                         // which way it resolved the paragraph — cannot turn
@@ -293,8 +299,7 @@ enum MushafTextLayout {
                             of: line,
                             source: text,
                             rightEdge: x + lineWidth,
-                            space: space,
-                            justify: alignment == .right
+                            space: space
                         )
                     )
                 )
@@ -344,8 +349,7 @@ enum MushafTextLayout {
         of line: CTLine,
         source: NSAttributedString,
         rightEdge: CGFloat,
-        space: CGFloat,
-        justify: Bool
+        space: CGFloat
     ) -> [MushafWordLine] {
         let range = CTLineGetStringRange(line)
         guard range.location >= 0, range.length > 0 else { return [] }
@@ -376,14 +380,12 @@ enum MushafTextLayout {
             tokens.append((wordLine, wordWidth, start))
         }
 
-        // Mushaf lines are flush on both sides. CoreText's own justification
-        // is what scrambles an RTL line, so the same effect is produced here:
-        // one gap, shared by every word on the line, fills the measure. The
-        // shaping of the words is untouched.
-        let inked = tokens.reduce(0) { $0 + $1.width }
-        let gap = justify && tokens.count > 1
-            ? max(space, (rightEdge - inked) / CGFloat(tokens.count - 1))
-            : space
+        // One natural space between words — the face's own space advance.
+        // Stretching the gaps to fill the measure produces the isolated words
+        // and exaggerated spacing that made the page look stretched. The
+        // leftover width stays as a ragged left edge, which is what an
+        // unjustified right-to-left page looks like.
+        let gap = space
         var words: [MushafWordLine] = []
         words.reserveCapacity(tokens.count)
         var cursor = rightEdge

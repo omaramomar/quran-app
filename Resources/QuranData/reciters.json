@@ -2,41 +2,49 @@
   {
     "id": 97,
     "name": "Yasser Al-Dosari",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "ياسر الدوسري"
   },
   {
     "id": 9,
     "name": "Minshawi Murattal",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "محمد صديق المنشاوي"
   },
   {
     "id": 6,
     "name": "Mahmoud Khalil Al-Husary",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "محمود خليل الحصري"
   },
   {
     "id": 2,
     "name": "AbdulBaset AbdulSamad",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "عبد الباسط عبد الصمد"
   },
   {
     "id": 88,
     "name": "Mustafa Ismail",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "مصطفى إسماعيل"
   },
   {
     "id": 129,
     "name": "Mahmoud Ali al Banna",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "محمود علي البنا"
   },
   {
     "id": 24,
     "name": "Ali Jaber",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "علي جابر"
   },
   {
     "id": 52,
     "name": "Maher Al-Muaiqly",
-    "style": "Murattal"
+    "style": "Murattal",
+    "arabic_name": "ماهر المعيقلي"
   }
 ]

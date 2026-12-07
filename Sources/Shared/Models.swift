@@ -24,12 +24,15 @@ public struct Surah: Codable, Hashable, Sendable {
 public struct Reciter: Codable, Hashable, Sendable {
     public let id: Int
     public let name: String
+    /// The reciter's name in Arabic, when the metadata carries it.
+    public let arabicName: String?
     public let style: String?
 
-    public init(id: Int, name: String, style: String?) {
+    public init(id: Int, name: String, style: String?, arabicName: String? = nil) {
         self.id = id
         self.name = name
         self.style = style
+        self.arabicName = arabicName
     }
 
     /// "Minshawi" — the reciter's name on its own.
@@ -41,6 +44,11 @@ public struct Reciter: Codable, Hashable, Sendable {
     /// list honest (murattal only — no mujawwad, no muallim); it just is
     /// not part of the label.
     public var displayName: String { name }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, style
+        case arabicName = "arabic_name"
+    }
 }
 
 /// One reciter's timing map for one surah.
@@ -50,10 +58,20 @@ public struct Reciter: Codable, Hashable, Sendable {
 public struct SurahTimings: Codable, Hashable, Sendable {
     public let ranges: [[Int]]
     public let audioURL: String
+    /// Container and encoded bitrate, when the source publishes them.
+    public let format: String?
+    public let bitrateKbps: Int?
 
-    public init(ranges: [[Int]], audioURL: String) {
+    public init(
+        ranges: [[Int]],
+        audioURL: String,
+        format: String? = nil,
+        bitrateKbps: Int? = nil
+    ) {
         self.ranges = ranges
         self.audioURL = audioURL
+        self.format = format
+        self.bitrateKbps = bitrateKbps
     }
 
     public var ayahCount: Int { ranges.count }

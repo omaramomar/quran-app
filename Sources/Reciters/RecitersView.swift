@@ -111,7 +111,10 @@ struct RecitersView: View {
         guard !needle.isEmpty else { return base }
         // `displayName` is name plus style, so searching a bare name and
         // searching "name style" both hit without a second predicate.
-        return base.filter { $0.displayName.lowercased().contains(needle) }
+        return base.filter {
+            $0.displayName.lowercased().contains(needle)
+                || ($0.arabicName?.contains(needle) ?? false)
+        }
     }
 
     // MARK: - Grid
@@ -143,6 +146,13 @@ struct RecitersView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity)
+
+            if let arabic = reciter.arabicName, !arabic.isEmpty {
+                Text(arabic)
+                    .font(Theme.cardSubtitle)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
 
             Text(cellMeta(reciter))
                 .font(Theme.timestamp)

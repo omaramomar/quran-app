@@ -135,7 +135,7 @@ enum Theme {
     /// 56pt page from collapsing into overlapping diacritics while still
     /// reading tighter than prose line height.
     static func mushafLineSpacing(_ textSize: Double) -> CGFloat {
-        CGFloat(textSize * 0.72)
+        CGFloat(textSize * 0.80)
     }
 
     /// The page measure. A 320pt phone needs its 16pt gutter; a 430pt Pro Max

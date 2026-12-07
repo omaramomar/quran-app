@@ -74,7 +74,12 @@ struct ContentView: View {
         TabView(selection: $env.tab) {
             tabRoot(.home) { HomeView(env: env) }
             tabRoot(.reciters) { RecitersView(env: env) }
-            tabRoot(.mushaf) { MushafReaderView(env: env, chapter: env.settings.mushafChapter) }
+            // The Mushaf always opens at the first surah in the canonical data.
+            // A saved reading position is still recorded, but reopening the app
+            // must never look as though the Quran begins at Al-Baqarah.
+            tabRoot(.mushaf) {
+                MushafReaderView(env: env, chapter: env.loader.chapters.first?.id ?? 1)
+            }
             tabRoot(.settings) { SettingsView(env: env) }
         }
         .tint(Theme.accent)

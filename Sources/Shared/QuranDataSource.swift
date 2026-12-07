@@ -10,6 +10,8 @@ public enum QuranDataSource {
     private struct TimingsFile: Decodable {
         let audio_url: String
         let ranges: [[Int]]
+        let format: String?
+        let bitrate_kbps: Int?
     }
 
     private typealias StringKeyed = [String: [String]]
@@ -24,7 +26,12 @@ public enum QuranDataSource {
 
     public static func timings(from data: Data) throws -> SurahTimings {
         let file = try JSONDecoder().decode(TimingsFile.self, from: data)
-        return SurahTimings(ranges: file.ranges, audioURL: file.audio_url)
+        return SurahTimings(
+            ranges: file.ranges,
+            audioURL: file.audio_url,
+            format: file.format,
+            bitrateKbps: file.bitrate_kbps
+        )
     }
 
     /// Decode *and* validate against the declared verse count. A timing map of

@@ -192,7 +192,13 @@ struct MushafReaderView: View {
                         .horizontal,
                         Theme.mushafMargin(for: proxy.size.width)
                     )
-                    .padding(.bottom, Theme.spacingSection)
+                    // The unified player floats over the last row. Leave a
+                    // full player height below the text so no ayah is hidden
+                    // behind it on any device.
+                    .padding(
+                        .bottom,
+                        Theme.controlPillPlayerHeight + Theme.spacingSection * 3
+                    )
                 }
                 .scrollIndicators(.hidden)
                 .scrollPosition(id: $visibleRowID, anchor: .top)

@@ -37,6 +37,12 @@ DERIVED = {
     52: ("Maher Al-Muaiqly", "MaherAlMuaiqly128kbps"),
 }
 
+# Full-surah recordings. mp3quran.net is used for Ali Jaber: 114 verified
+# MP3s at 160-320 kbps / 44.1 kHz, immutable CDN URLs, no query tokens.
+# EveryAyah's 64 kbps per-ayah cuts are used only to derive ayah boundaries.
+MP3QURAN = {24: "ali-jaber"}
+
+
 chapters = json.load(open(os.path.join(ROOT, "Resources", "QuranData", "chapters.json")))
 verses = {int(c["id"]): c["verses_count"] for c in chapters}
 
@@ -65,9 +71,34 @@ def content_length(url):
 
 
 def mp3_bitrate_kbps(url):
-    """Parse bitrate from the first MP3 frame header (Range GET 0-191)."""
-    status, _, body = http(url, range_="0-191")
-    i = body.find(b"\xff")
+    """Parse bitrate from the first real MP3 frame, past any ID3v2 tag."""
+    last_error = None
+    for attempt in range(6):
+        try:
+            return _mp3_bitrate_kbps_once(url)
+        except Exception as exc:
+            last_error = exc
+            time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"bitrate failed after 6 attempts: {url}: {last_error}")
+
+
+def _mp3_bitrate_kbps_once(url):
+    status, _, body = http(url, range_="0-511")
+    offset = 0
+    if body[:3] == b"ID3":
+        if len(body) < 10:
+            raise RuntimeError(f"truncated ID3 header: {url}")
+        # ID3v2 synchsafe size, then the tag body.
+        size = (body[6] << 21) | (body[7] << 14) | (body[8] << 7) | body[9]
+        offset = 10 + size + (10 if body[5] & 0x10 else 0)
+        if offset >= len(body):
+            _, _, body = http(url, range_=f"{offset}-{offset + 511}")
+            offset = 0
+    i = -1
+    for index in range(offset, len(body) - 3):
+        if body[index] == 0xFF and (body[index + 1] & 0xE0) == 0xE0:
+            i = index
+            break
     if i < 0 or i + 3 >= len(body):
         raise RuntimeError(f"no frame sync: {url}")
     b1, b2 = body[i + 1], body[i + 2]
@@ -117,6 +148,28 @@ def fetch_quran_dot_com(rid):
     return out
 
 
+def full_surah_url(rid, ch):
+    if rid in MP3QURAN:
+        return (
+            f"https://cdn.mp3quran.net/audio/{MP3QURAN[rid]}/r1/{ch:03d}.mp3"
+        )
+    return quran_com_audio_url(rid, ch)
+
+
+def quran_com_audio_url(rid, ch):
+    url = f"https://api.quran.com/api/v4/chapter_recitations/{rid}/{ch}"
+    for attempt in range(4):
+        try:
+            status, _, body = http(url)
+            af = json.loads(body).get("audio_file") or {}
+            if af.get("audio_url"):
+                return af["audio_url"]
+        except Exception:
+            pass
+        time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"quran.com id {rid} chapter {ch}: no audio_url")
+
+
 def fetch_derived(rid, folder):
     def ayah_ms(ch, ayah):
         url = f"https://everyayah.com/data/{folder}/{ch:03d}{ayah:03d}.mp3"
@@ -127,18 +180,27 @@ def fetch_derived(rid, folder):
     for ch in range(1, 115):
         for ayah in range(1, verses[ch] + 1):
             jobs.append((ch, ayah))
-    print(f"    {len(jobs)} HEAD requests to everyayah ({folder}) ...", flush=True)
-
+    cache_path = os.path.join(TIMINGS, f".ayah-sizes-{folder}.json")
     sizes = {}
+    if os.path.exists(cache_path):
+        sizes = {
+            tuple(map(int, key.split(":"))): value
+            for key, value in json.load(open(cache_path)).items()
+        }
+    missing = [job for job in jobs if tuple(job) not in sizes]
+    print(f"    {len(missing)}/{len(jobs)} HEAD requests to everyayah ({folder}) ...", flush=True)
+
     done = 0
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        futs = [pool.submit(ayah_ms, ch, ayah) for ch, ayah in jobs]
+    with ThreadPoolExecutor(max_workers=24) as pool:
+        futs = [pool.submit(ayah_ms, ch, ayah) for ch, ayah in missing]
         for f in as_completed(futs):
             key, size = f.result()
             sizes[key] = size
             done += 1
             if done % 1000 == 0:
-                print(f"      {done}/{len(jobs)}", flush=True)
+                print(f"      {done}/{len(missing)}", flush=True)
+    with open(cache_path, "w") as f:
+        json.dump({f"{ch}:{ayah}": size for (ch, ayah), size in sizes.items()}, f)
 
     # CBR bitrate from folder samples (verified constant per folder)
     bitrate = None
@@ -151,29 +213,16 @@ def fetch_derived(rid, folder):
 
     audio_urls = {}
 
-    def surah_meta(ch):
-        url = f"https://api.quran.com/api/v4/chapter_recitations/{rid}/{ch}"
-        for attempt in range(4):
-            try:
-                status, _, body = http(url)
-                af = json.loads(body).get("audio_file") or {}
-                if af.get("audio_url"):
-                    return ch, af["audio_url"]
-            except Exception:
-                pass
-            time.sleep(1.5 * (attempt + 1))
-        raise RuntimeError(f"quran.com id {rid} chapter {ch}: no audio_url")
-
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for ch, url in pool.map(surah_meta, range(1, 115)):
+        for ch, url in pool.map(lambda ch: (ch, full_surah_url(rid, ch)), range(1, 115)):
             audio_urls[ch] = url
 
     def source_total_ms(ch):
-        """Real per-surah duration: file size at its parsed bitrate."""
+        """Real per-surah duration and bitrate from the full-surah file."""
         url = audio_urls[ch]
         kbps = mp3_bitrate_kbps(url)
         size = content_length(url)
-        return size * 8 / (kbps * 1000) * 1000
+        return size * 8 / (kbps * 1000) * 1000, kbps
 
     out = {}
     for ch in range(1, 115):
@@ -182,7 +231,7 @@ def fetch_derived(rid, folder):
         for ayah in range(1, verses[ch] + 1):
             acc_ms += sizes[(ch, ayah)] * 8 / (bitrate * 1000) * 1000
             bounds.append(acc_ms)
-        actual = source_total_ms(ch)
+        actual, kbps = source_total_ms(ch)
         factor = actual / acc_ms if 0 < acc_ms else 1.0
         if abs(factor - 1.0) > 0.05:
             print(
@@ -198,7 +247,11 @@ def fetch_derived(rid, folder):
                 end = start + 1
             ranges.append([start, end])
         assert len(ranges) == verses[ch], f"ch{ch}: {len(ranges)} != {verses[ch]}"
-        out[ch] = {"ranges": ranges, "audio_url": audio_urls[ch]}
+        entry = {"ranges": ranges, "audio_url": audio_urls[ch]}
+        if rid in MP3QURAN:
+            entry["format"] = "mp3"
+            entry["bitrate_kbps"] = kbps
+        out[ch] = entry
     return out
 
 
@@ -220,7 +273,10 @@ def validate(rid, data, label):
 
 def main():
     os.makedirs(TIMINGS, exist_ok=True)
+    only = {int(x) for x in sys.argv[1:]}
     for rid, label in QURAN_DOT_COM.items():
+        if only and rid not in only:
+            continue
         print(f"[{rid}] {label}: quran.com timestamps ...", flush=True)
         data = fetch_quran_dot_com(rid)
         validate(rid, data, label)
@@ -229,6 +285,8 @@ def main():
         print(f"  written recitation-{rid}.json", flush=True)
 
     for rid, (label, folder) in DERIVED.items():
+        if only and rid not in only:
+            continue
         print(f"[{rid}] {label}: derived timestamps ({folder}) ...", flush=True)
         data = fetch_derived(rid, folder)
         validate(rid, data, label)
