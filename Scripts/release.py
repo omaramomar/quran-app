@@ -27,12 +27,12 @@ README = RELEASES / "README.md"
 REMOTE = "https://github.com/omaricothebest2/quran-app.git"
 
 
-def git(*args: str, token: str | None = None) -> str:
+def git(*args: str, redact: str | None = None) -> str:
+    # Authentication is carried by the temporary tokenized remote URL. An
+    # extra Authorization header makes GitHub reject the push as invalid.
     command = ["git", "-C", str(ROOT), *args]
-    if token:
-        command[1:1] = ["-c", f"http.extraHeader=AUTHORIZATION: bearer {token}"]
     result = subprocess.run(command, capture_output=True, text=True)
-    output = (result.stdout + result.stderr).replace(token or "", "<token>")
+    output = (result.stdout + result.stderr).replace(redact or "", "<token>")
     if result.returncode:
         raise SystemExit(f"git {' '.join(args[:2])} failed:\n{output}")
     return output
@@ -96,7 +96,7 @@ def main() -> int:
         REMOTE.replace("github.com", f"x-access-token:{token}@github.com"),
     )
     try:
-        git("push", "origin", "main", token=token)
+        git("push", "origin", "main", redact=token)
     finally:
         git("remote", "set-url", "origin", REMOTE)
 
