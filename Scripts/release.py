@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish a finished IPA to the GitHub repo in one step.
+r"""Publish a finished IPA to the GitHub repo in one step.
 
 Usage:
     python3 Scripts/release.py 33
