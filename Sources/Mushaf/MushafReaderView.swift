@@ -66,8 +66,8 @@ struct MushafReaderView: View {
             content
         }
         .background(Theme.bgPrimary.ignoresSafeArea())
-        .navigationTitle(currentSurah?.nameSimple ?? "Mushaf")
-        .navigationBarTitleDisplayMode(.inline)
+        // No English surah title above the Mushaf. The Arabic banner below
+        // is the heading; the toolbar keeps only the reading controls.
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {

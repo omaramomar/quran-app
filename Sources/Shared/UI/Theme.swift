@@ -138,13 +138,13 @@ enum Theme {
         CGFloat(textSize * 0.80)
     }
 
-    /// The page measure. A 320pt phone needs its 16pt gutter; a 430pt Pro Max
-    /// can afford 24 without shortening the line. The reader lays the Arabic
-    /// out at `viewport - 2 × margin`, so this is also the composition width.
+    /// The page measure. A Mushaf uses nearly the whole screen: only enough
+    /// gutter to keep a line off the edge. The reader lays the Arabic out at
+    /// `viewport - 2 × margin`, so this is also the composition width.
     static func mushafMargin(for width: CGFloat) -> CGFloat {
-        if width < 375 { return 16 }
-        if width < 430 { return 20 }
-        return 24
+        if width < 375 { return 12 }
+        if width < 430 { return 14 }
+        return 16
     }
 
     /// The surah name over the page. The Uthmani face at display size is the
