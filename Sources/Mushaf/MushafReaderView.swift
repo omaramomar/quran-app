@@ -35,6 +35,9 @@ struct MushafReaderView: View {
 
     @State private var showsControls = false
     @State private var showsLegend = false
+    @State private var showsSearch = false
+    @State private var showsBookmarks = false
+    @ObservedObject private var bookmarks = BookmarkStore.shared
     @State private var rows: [MushafRow] = []
     @State private var loadedChapters: [Int] = []
     @State private var visibleRowID: Int?
@@ -79,6 +82,26 @@ struct MushafReaderView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
+                    showsSearch = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel("Search surahs")
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    bookmarks.toggle(chapter: currentChapter, page: currentPage)
+                } label: {
+                    Image(systemName: bookmarks.isBookmarked(currentChapter)
+                        ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityLabel(
+                    bookmarks.isBookmarked(currentChapter)
+                        ? "Remove bookmark" : "Bookmark this page"
+                )
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
                     withAnimation(.easeOut(duration: 0.18)) {
                         showsControls.toggle()
                     }
@@ -95,6 +118,16 @@ struct MushafReaderView: View {
             TajweedLegendView()
                 .presentationDetents([.medium, .large])
                 .presentationBackground(Theme.bgPrimary)
+        }
+        .sheet(isPresented: $showsSearch) {
+            SurahSearchSheet(chapters: env.loader.chapters) { chapter in
+                goTo(chapter: chapter)
+            }
+        }
+        .sheet(isPresented: $showsBookmarks) {
+            BookmarkSheet(chapters: env.loader.chapters) { chapter in
+                goTo(chapter: chapter)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { recordPosition() }
@@ -169,6 +202,11 @@ struct MushafReaderView: View {
                 env.play(chapter: currentChapter, reciter: env.settings.reciterID)
             } label: {
                 Label("Listen to this surah", systemImage: "play.fill")
+            }
+            Button {
+                showsBookmarks = true
+            } label: {
+                Label("Bookmarks", systemImage: "bookmark")
             }
             if tajweedAvailable {
                 Button {
@@ -332,6 +370,26 @@ struct MushafReaderView: View {
         if widthChanged {
             restart()
         }
+    }
+
+    /// The canonical mushaf page currently under the top of the viewport.
+    private var currentPage: Int {
+        guard let visibleRowID,
+              let row = rows.first(where: { $0.id == visibleRowID }) else { return 1 }
+        if case .text(let slice) = row.content { return slice.pageNumber }
+        return 1
+    }
+
+    /// Opens a surah by its canonical ID from search or a bookmark.
+    private func goTo(chapter target: Int) {
+        loadTask?.cancel()
+        rows = []
+        loadedChapters = []
+        visibleRowID = nil
+        didLoad = false
+        isLoading = false
+        layoutFailed = false
+        loadTask = Task { await load(chapter: target) }
     }
 
     /// Relays the page after a size, layer, or colour change. Re-cutting a

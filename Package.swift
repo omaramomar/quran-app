@@ -13,6 +13,7 @@ let coreSources = [
     "QuranBundleLoader.swift",
     "QuranDataSource.swift",
     "Settings.swift",
+    "SurahSearch.swift",
     "Tajweed.swift",
     "TimeFormat.swift",
     "TimingLookup.swift",
