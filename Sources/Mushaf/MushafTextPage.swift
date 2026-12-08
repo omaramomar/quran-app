@@ -383,12 +383,11 @@ enum MushafTextLayout {
         }
 
         let inked = tokens.reduce(0) { $0 + $1.width }
-        // Fill the measure with the face's own space advance first. Only
-        // the remaining shortfall is shared between word gaps, and it is
-        // capped at 3x a natural space so a short line can never turn into
-        // a row of isolated words. Whatever cannot be filled without
-        // breaking that cap stays as a ragged left edge.
-        let shortfall = (rightEdge - leftEdge) - inked
+        let naturalGaps = space * CGFloat(max(0, tokens.count - 1))
+        // Share only what is left AFTER the natural gaps have been paid for.
+        // Counting the gaps twice made lines wider than the measure and
+        // pushed the first words off the left edge.
+        let shortfall = (rightEdge - leftEdge) - inked - naturalGaps
         let gap = tokens.count > 1
             ? min(space * 3, space + max(0, shortfall / CGFloat(tokens.count - 1)))
             : space
