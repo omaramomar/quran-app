@@ -55,6 +55,8 @@ struct ContentView: View {
     /// truth for the content frame underneath. Portrait-only, so the values
     /// stay valid for the life of the presentation.
     @State private var nowPlayingInsets = EdgeInsets()
+    /// Double-tap immersive mode on the Mushaf tab.
+    @State private var mushafChromeHidden = false
 
     /// Cancels the delayed content fade if the player closes mid-open.
     @State private var nowPlayingReveal: Task<Void, Never>?
@@ -77,8 +79,12 @@ struct ContentView: View {
             // The Mushaf always opens at the first surah in the canonical data.
             // A saved reading position is still recorded, but reopening the app
             // must never look as though the Quran begins at Al-Baqarah.
-            tabRoot(.mushaf) {
-                MushafReaderView(env: env, chapter: env.loader.chapters.first?.id ?? 1)
+            tabRoot(.mushaf, hidesBottomBar: mushafChromeHidden) {
+                MushafReaderView(
+                    env: env,
+                    chapter: env.loader.chapters.first?.id ?? 1,
+                    chromeHidden: $mushafChromeHidden
+                )
             }
             tabRoot(.settings) { SettingsView(env: env) }
         }
@@ -325,6 +331,7 @@ struct ContentView: View {
 
     private func tabRoot<Root: View>(
         _ tab: AppEnvironment.Tab,
+        hidesBottomBar: Bool = false,
         @ViewBuilder root: () -> Root
     ) -> some View {
         NavigationStack {
@@ -349,14 +356,18 @@ struct ContentView: View {
         .tabItem { Label(tab.title, systemImage: tab.systemImage) }
         .tag(tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            UnifiedControlPill(
-                env: env,
-                onThumbnailFrameChange: { frame in
-                    nowPlayingSource = frame
-                }
-            )
-            .padding(.horizontal, Theme.spacingScreen)
-            .padding(.bottom, Theme.spacingSm)
+            if !hidesBottomBar {
+                UnifiedControlPill(
+                    env: env,
+                    onThumbnailFrameChange: { frame in
+                        nowPlayingSource = frame
+                    }
+                )
+                .padding(.horizontal, Theme.spacingScreen)
+                .padding(.bottom, Theme.spacingSm)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(.easeInOut(duration: 0.45), value: hidesBottomBar)
     }
 }

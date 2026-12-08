@@ -385,11 +385,12 @@ enum MushafTextLayout {
         let inked = tokens.reduce(0) { $0 + $1.width }
         let naturalGaps = space * CGFloat(max(0, tokens.count - 1))
         // Share only what is left AFTER the natural gaps have been paid for.
-        // Counting the gaps twice made lines wider than the measure and
-        // pushed the first words off the left edge.
+        // Every line therefore ends exactly on the measure. Counting the
+        // gaps twice made lines wider than the page and clipped the first
+        // word off the left edge.
         let shortfall = (rightEdge - leftEdge) - inked - naturalGaps
         let gap = tokens.count > 1
-            ? min(space * 3, space + max(0, shortfall / CGFloat(tokens.count - 1)))
+            ? space + max(0, shortfall / CGFloat(tokens.count - 1))
             : space
         var words: [MushafWordLine] = []
         words.reserveCapacity(tokens.count)

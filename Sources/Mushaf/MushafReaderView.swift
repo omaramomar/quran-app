@@ -28,6 +28,8 @@ import SwiftUI
 struct MushafReaderView: View {
     @ObservedObject var env: AppEnvironment
     let chapter: Int
+    /// Driven by a double tap: hides the nav controls and the bottom pill.
+    @Binding var chromeHidden: Bool
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -64,10 +66,16 @@ struct MushafReaderView: View {
                 controlsRow
             }
             content
+                .onTapGesture(count: 2) {
+                    withAnimation(.easeInOut(duration: 0.45)) {
+                        chromeHidden.toggle()
+                    }
+                }
         }
         .background(Theme.bgPrimary.ignoresSafeArea())
         // No English surah title above the Mushaf. The Arabic banner below
-        // is the heading; the toolbar keeps only the reading controls.
+        // is the heading; a double tap takes the remaining chrome away.
+        .toolbar(chromeHidden ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
