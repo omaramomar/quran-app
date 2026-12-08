@@ -36,14 +36,6 @@ enum Theme {
     /// still has a defined edge.
     static let hairline = Color.white.opacity(0.08)
 
-    /// The bottom pill's specular rim: white at the top, fading down, drawn as
-    /// a 0.75pt stroke on the glass. This is the edge highlight of Apple's
-    /// Liquid Glass — restored from the v27 pill (`256caef`), where it replaced
-    /// the flat hairline. Only the pill uses it; cards keep `hairline`.
-    static let glassRimTop = Color.white.opacity(0.32)
-    static let glassRimBottom = Color.white.opacity(0.06)
-    static let glassRimWidth: CGFloat = 0.75
-
     /// The only accent colour in the app. White on `bgPrimary` is 21:1.
     /// Purple and blue-purple gradients are explicitly excluded by spec §5.1.
     static let accent = Color.white

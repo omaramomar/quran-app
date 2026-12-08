@@ -80,24 +80,9 @@ struct UnifiedControlPill: View {
         // old `GlassCard` put `bgCard` at 72% on top of the material, which
         // covered the very refraction and edge definition the glass is for;
         // that is what read as a generic black rounded rectangle.
+        // Apple's own Liquid Glass material and edge — no hand-drawn rim,
+        // no tint film, no imitation highlight. The system owns both.
         .pillGlass()
-        // Specular rim: brighter on top, fading to the bottom — the signature
-        // edge of Apple's Liquid Glass. Drawn *outside* the glass effect so it
-        // sits on the material rather than being dimmed by it.
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.controlPillRadius, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Theme.glassRimTop, Theme.glassRimBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: Theme.glassRimWidth
-                )
-                // Decoration only: the rim must never intercept a tap meant
-                // for a destination at the pill's edge.
-                .allowsHitTesting(false)
-        }
         // The progress meter keeps its original place — inside the pill, along
         // the bottom edge, inset so it never crosses the curve. It is not a
         // divider between regions; it belongs to the player and sits below all
@@ -338,13 +323,9 @@ private extension View {
     @ViewBuilder
     func pillGlass() -> some View {
         if #available(iOS 26, *) {
-            glassEffect(
-                .regular,
-                in: RoundedRectangle(
-                    cornerRadius: Theme.controlPillRadius,
-                    style: .continuous
-                )
-            )
+            // `.regular` in a Capsule is Apple's default Liquid Glass,
+            // the same material and edge the system tab bar uses.
+            glassEffect(.regular, in: Capsule())
         } else {
             background(
                 RoundedRectangle(

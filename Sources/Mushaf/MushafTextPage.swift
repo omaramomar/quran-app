@@ -390,7 +390,7 @@ enum MushafTextLayout {
         // word off the left edge.
         let shortfall = (rightEdge - leftEdge) - inked - naturalGaps
         let gap = tokens.count > 1
-            ? space + max(0, shortfall / CGFloat(tokens.count - 1))
+            ? min(space * 2, space + max(0, shortfall / CGFloat(tokens.count - 1)))
             : space
         var words: [MushafWordLine] = []
         words.reserveCapacity(tokens.count)
