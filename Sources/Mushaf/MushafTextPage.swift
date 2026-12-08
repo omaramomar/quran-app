@@ -15,10 +15,14 @@ struct MushafWordLine {
     let line: CTLine
     /// Left edge of the word inside the slice.
     let x: CGFloat
-    /// Maps a glyph's string index in the shaped word back to its UTF-16
-    /// offset in the paragraph. Kashida inserts tatweel characters, so this
-    /// is no longer just a constant offset.
-    let indexMap: [Int]
+    /// UTF-16 offset of the word in the paragraph. A word's `CTLine` numbers
+    /// its glyphs from zero, so this is what maps a glyph back to its ink.
+    let start: Int
+    /// Number of tatweel glyphs to insert after each shaped glyph. Drawn at
+    /// paint time, so CoreText's attributed string is never rebuilt.
+    let kashida: [Int]
+    /// Extra advance the inserted glyphs add to this word.
+    let extraWidth: CGFloat
 }
 
 /// One line of laid-out Arabic, ready to draw on its page.
@@ -363,7 +367,7 @@ enum MushafTextLayout {
 
         let characters = source.string as NSString
         let end = range.location + range.length
-        var tokens: [(word: NSAttributedString, width: CGFloat, start: Int)] = []
+        var tokens: [(line: CTLine, width: CGFloat, start: Int)] = []
         var index = range.location
 
         while index < end {
@@ -384,121 +388,90 @@ enum MushafTextLayout {
             let width = CGFloat(
                 CTLineGetTypographicBounds(wordLine, nil, nil, nil)
             )
-            tokens.append((word, width, start))
+            tokens.append((wordLine, width, start))
         }
         guard !tokens.isEmpty else { return [] }
 
-        // A traditional Mushaf is flush on both sides. The extension belongs
-        // inside the words — tatweel (kashida) on the joining strokes — not
-        // in the space between words, which stays the face's natural advance.
         let inked = tokens.reduce(0) { $0 + $1.width }
         let gaps = space * CGFloat(tokens.count - 1)
         let shortfall = (rightEdge - leftEdge) - inked - gaps
-        let tatweelAdvance = self.tatweelAdvance(of: font)
+        let (_, tatweelAdvance) = tatweelMetrics(of: font)
 
-        // (token, boundary): insert before this UTF-16 index in the word.
-        var eligible: [(Int, Int)] = []
+        // Find joining pairs where kashida can be drawn without touching
+        // tashkeel, non-joining letters, rosettes or the Allah ligature.
+        var eligible: [(Int, Int)] = []   // (token, glyph boundary)
         for (tokenIndex, token) in tokens.enumerated() {
-            let text = token.word.string as NSString
-            for boundary in 1..<text.length {
+            guard let runs = CTLineGetGlyphRuns(token.line) as? [CTRun],
+                  let run = runs.first else { continue }
+            let count = CTRunGetGlyphCount(run)
+            guard count > 1 else { continue }
+            var indices = [CFIndex](repeating: 0, count: count)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
+            let digitStart = isDigit(characters.character(at: token.start))
+            for glyph in 0..<(count - 1) {
+                let boundary = token.start + Int(indices[glyph + 1])
+                guard boundary > token.start, boundary <= end else { continue }
                 guard kashidaIsSafe(
-                    in: text, at: boundary,
-                    // Never extend the ayah rosette itself.
-                    wordStartsWithDigit: isDigit(text.character(at: 0))
+                    in: characters, boundary: boundary,
+                    wordStartsWithDigit: digitStart
                 ) else { continue }
-                eligible.append((tokenIndex, boundary))
+                eligible.append((tokenIndex, glyph + 1))
             }
         }
 
-        var insertions = tokens.indices.map { tokenIndex in
-            [Int](
-                repeating: 0,
-                count: (tokens[tokenIndex].word.string as NSString).length + 1
-            )
+        var kashida = tokens.map { token -> [Int] in
+            guard let runs = CTLineGetGlyphRuns(token.line) as? [CTRun],
+                  let run = runs.first else { return [] }
+            return [Int](repeating: 0, count: CTRunGetGlyphCount(run))
         }
         if justify, shortfall > 1, tatweelAdvance > 0, !eligible.isEmpty {
-            // At most three tatweel strokes per joining pair: beyond that a
-            // word stops looking written and starts looking stretched.
             let wanted = min(
                 Int((shortfall / tatweelAdvance).rounded()),
                 eligible.count * 3
             )
-            insertions = tokens.indices.map { tokenIndex in
-                var perBoundary = [Int](
-                    repeating: 0,
-                    count: (tokens[tokenIndex].word.string as NSString).length + 1
-                )
-                for (slot, (owner, boundary)) in eligible.enumerated()
-                where owner == tokenIndex {
-                    var total = 0
-                    for k in slot..<wanted where k % eligible.count == slot {
-                        total += 1
-                    }
-                    perBoundary[boundary] = total
+            for (slot, (tokenIndex, glyph)) in eligible.enumerated() {
+                guard slot < wanted else { break }
+                var total = 0
+                for k in slot..<wanted where k % eligible.count == slot {
+                    total += 1
                 }
-                return perBoundary
+                if glyph < kashida[tokenIndex].count {
+                    kashida[tokenIndex][glyph] = total
+                }
             }
         }
 
-        var shapedWords: [(line: CTLine, indexMap: [Int])] = []
-        shapedWords.reserveCapacity(tokens.count)
-        for (tokenIndex, token) in tokens.enumerated() {
-            let text = token.word.string as NSString
-            let attributes = token.word.attributes(at: 0, effectiveRange: nil)
-            let shaped = NSMutableAttributedString()
-            var indexMap: [Int] = []
-            let extras = insertions[tokenIndex]
-
-            for i in 0..<text.length {
-                for _ in 0..<(i < extras.count ? extras[i] : 0) {
-                    shaped.append(
-                        NSAttributedString(string: "\u{0640}", attributes: attributes)
-                    )
-                    // Tatweel inherits the ink of the letter it follows.
-                    indexMap.append(token.start + max(0, i - 1))
-                }
-                shaped.append(
-                    NSAttributedString(
-                        string: text.substring(with: NSRange(location: i, length: 1)),
-                        attributes: attributes
-                    )
-                )
-                indexMap.append(token.start + i)
-            }
-            indexMap.append(token.start + text.length)
-
-            shapedWords.append((CTLineCreateWithAttributedString(shaped), indexMap))
-        }
-
-        // The measured widths include the kashida the shaper actually chose.
+        var words: [MushafWordLine] = []
+        words.reserveCapacity(tokens.count)
         var cursor = rightEdge
-        var placed: [MushafWordLine] = []
-        placed.reserveCapacity(shapedWords.count)
-        for word in shapedWords {
-            let width = CGFloat(
-                CTLineGetTypographicBounds(word.line, nil, nil, nil)
-            )
-            cursor -= width
-            placed.append(
-                MushafWordLine(line: word.line, x: cursor, indexMap: word.indexMap)
+        for (tokenIndex, token) in tokens.enumerated() {
+            let extra = CGFloat(kashida[tokenIndex].reduce(0, +)) * tatweelAdvance
+            cursor -= token.width + extra
+            words.append(
+                MushafWordLine(
+                    line: token.line,
+                    x: cursor,
+                    start: token.start,
+                    kashida: kashida[tokenIndex],
+                    extraWidth: extra
+                )
             )
             cursor -= space
         }
-        return placed
+        return words
     }
 
-    /// U+0640 in the bundled face. Tatweel joins on both sides, so inserting
-    /// it between two joining letters leaves GSUB to choose the medial form.
-    private static func tatweelAdvance(of font: UIFont) -> CGFloat {
+    /// The tatweel glyph and its advance in this face.
+    fileprivate static func tatweelMetrics(of font: UIFont) -> (CGGlyph, CGFloat) {
         let ctFont = font as CTFont
         var character: UniChar = 0x0640
         var glyph: CGGlyph = 0
         guard CTFontGetGlyphsForCharacters(ctFont, &character, &glyph, 1) else {
-            return 0
+            return (0, 0)
         }
         var advance = CGSize.zero
         CTFontGetAdvancesForGlyphs(ctFont, .horizontal, &glyph, &advance, 1)
-        return advance.width
+        return (glyph, advance.width)
     }
 
     private static func isDigit(_ character: unichar) -> Bool {
@@ -513,8 +486,6 @@ enum MushafTextLayout {
     }
 
     private static func joinsLeft(_ character: unichar) -> Bool {
-        // Letters that do not connect to the following letter. Extending
-        // after one of these would detach the next letter from its word.
         let nonJoiners: [unichar] = [
             0x0621, 0x0624, 0x0626, 0x0627, 0x0629, 0x062F, 0x0630,
             0x0632, 0x0633, 0x0648, 0x0649,
@@ -524,34 +495,29 @@ enum MushafTextLayout {
             && !nonJoiners.contains(character)
     }
 
-    /// A kashida is safe only between two letters that both join, never
-    /// across a space, a diacritic, a rosette digit, or the Allah ligature.
+    /// `boundary` is a UTF-16 index in the whole paragraph. A kashida is
+    /// safe only between two joining letters.
     private static func kashidaIsSafe(
-        in text: NSString, at boundary: Int, wordStartsWithDigit: Bool
+        in text: NSString, boundary: Int, wordStartsWithDigit: Bool
     ) -> Bool {
-        guard !wordStartsWithDigit else { return false }
+        guard !wordStartsWithDigit, boundary > 0, boundary < text.length else {
+            return false
+        }
         var previous: unichar?
         var cursor = boundary - 1
         while cursor >= 0 {
             let character = text.character(at: cursor)
-            if !isMark(character) {
-                previous = character
-                break
-            }
+            if !isMark(character) { previous = character; break }
             cursor -= 1
         }
         var next: unichar?
         cursor = boundary
         while cursor < text.length {
             let character = text.character(at: cursor)
-            if !isMark(character) {
-                next = character
-                break
-            }
+            if !isMark(character) { next = character; break }
             cursor += 1
         }
         guard let previous, let next else { return false }
-        // Lam-alef is one ligature in this face; never split it.
         if previous == 0x0644, next == 0x0627 { return false }
         return joinsLeft(previous) && joinsLeft(next)
     }
@@ -860,8 +826,10 @@ final class MushafTextSliceUIView: UIView {
                 Self.draw(
                     word.line,
                     colors: slice.colors,
-                    indexMap: word.indexMap,
-                    colorBase: slice.colorBase,
+                    // A word's line numbers its glyphs from zero, so its ink
+                    // is found by adding the word's place in the paragraph.
+                    colorBase: slice.colorBase - word.start,
+                    kashida: word.kashida,
                     in: context
                 )
                 context.restoreGState()
@@ -888,8 +856,8 @@ final class MushafTextSliceUIView: UIView {
     private static func draw(
         _ line: CTLine,
         colors: [UIColor],
-        indexMap: [Int],
         colorBase: Int,
+        kashida: [Int],
         in context: CGContext
     ) {
         guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { return }
@@ -909,6 +877,43 @@ final class MushafTextSliceUIView: UIView {
             CTRunGetGlyphs(run, range, &glyphs)
             CTRunGetPositions(run, range, &positions)
             CTRunGetStringIndices(run, range, &indices)
+
+            // Insert tatweel glyphs into the glyph stream at paint time. The
+            // attributed string is untouched, so every join and mark stays
+            // exactly where CoreText shaped it.
+            var drawnGlyphs: [CGGlyph] = []
+            var drawnPositions: [CGPoint] = []
+            var drawnIndices: [CFIndex] = []
+            let (tatweel, advance) = MushafTextLayout.tatweelMetrics(
+                of: Theme.mushafFont(size: 26) ?? UIFont.systemFont(ofSize: 26)
+            )
+            var shift: CGFloat = 0
+            for glyphIndex in 0..<count {
+                drawnGlyphs.append(glyphs[glyphIndex])
+                drawnPositions.append(
+                    CGPoint(
+                        x: positions[glyphIndex].x + shift,
+                        y: positions[glyphIndex].y
+                    )
+                )
+                drawnIndices.append(indices[glyphIndex])
+                let additions = glyphIndex < kashida.count
+                    ? max(0, kashida[glyphIndex]) : 0
+                if tatweel != 0, advance > 0 {
+                    for step in 1...additions {
+                        drawnGlyphs.append(tatweel)
+                        drawnPositions.append(
+                            CGPoint(
+                                x: positions[glyphIndex].x + shift
+                                    + CGFloat(step) * advance,
+                                y: positions[glyphIndex].y
+                            )
+                        )
+                        drawnIndices.append(indices[glyphIndex])
+                    }
+                    shift += CGFloat(additions) * advance
+                }
+            }
 
             var batchGlyphs: [CGGlyph] = []
             var batchPositions: [CGPoint] = []
@@ -938,16 +943,11 @@ final class MushafTextSliceUIView: UIView {
                 batchPositions.removeAll(keepingCapacity: true)
             }
 
-            for index in 0..<count {
+            for index in drawnGlyphs.indices {
                 // String indices are paragraph-relative; this page's ink
-                // starts at `colorBase`.
-                let index = Int(indices[index])
-                // CoreText can report kCFNotFound (-1) for a glyph that has
-                // no single source character (some ligatures). Never index
-                // the map with it — that was the V35 crash.
-                let original = index >= 0 && index < indexMap.count
-                    ? indexMap[index] : index + colorBase
-                let character = original - colorBase
+                // starts at `colorBase`. Inserted kashida inherits the ink
+                // of the glyph it follows.
+                let character = Int(drawnIndices[index]) - colorBase
                 let color = colors.indices.contains(character)
                     ? colors[character]
                     : Theme.uiTextPrimary
@@ -955,8 +955,8 @@ final class MushafTextSliceUIView: UIView {
                     flush()
                     batchInk = color
                 }
-                batchGlyphs.append(glyphs[index])
-                batchPositions.append(positions[index])
+                batchGlyphs.append(drawnGlyphs[index])
+                batchPositions.append(drawnPositions[index])
             }
             flush()
         }
