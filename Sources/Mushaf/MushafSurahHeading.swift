@@ -54,7 +54,9 @@ struct MushafSurahHeading: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(height: Theme.mushafHeadingHeight)
-        .padding(.top, isFirst ? Theme.spacingSm : Theme.spacingSection)
+        // The floating reading controls occupy the top bar. Give the
+        // banner enough clearance that the capsule never covers it.
+        .padding(.top, (isFirst ? Theme.spacingSm : Theme.spacingSection) + 48)
         .padding(.bottom, Theme.spacingSm)
     }
 

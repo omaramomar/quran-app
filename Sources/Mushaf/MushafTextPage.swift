@@ -403,7 +403,10 @@ enum MushafTextLayout {
     }
 
     private static func isWordSeparator(_ character: unichar) -> Bool {
-        character == 0x20 || character == 0x00A0
+        // Only a real space separates words. A non-breaking space glues
+        // the ayah rosette to its verse, so the marker stays inline after
+        // the last word instead of drifting to the page's left edge.
+        character == 0x20
     }
 
     /// One space in the mushaf face, measured from the face itself.
