@@ -177,12 +177,14 @@ struct SettingsView: View {
             SectionLabel(text: "About")
             GlassCard {
                 VStack(alignment: .leading, spacing: Theme.spacingMd) {
-                    VStack(alignment: .leading, spacing: Theme.spacingXs) {
+                    HStack(alignment: .firstTextBaseline) {
                         Text(appName)
                             .font(Theme.cardTitle)
                             .foregroundStyle(Theme.textPrimary)
-                        Text("Version \(appVersion)")
-                            .font(Theme.cardSubtitle)
+                        Spacer(minLength: Theme.spacingSm)
+                        Text(appVersion)
+                            .font(Theme.surahMeta)
+                            .monospacedDigit()
                             .foregroundStyle(Theme.textSecondary)
                     }
 
@@ -190,24 +192,12 @@ struct SettingsView: View {
                         .fill(Theme.hairline)
                         .frame(height: 1)
 
-                    sourceRow(label: "Translation", value: "M. Pickthall, bundled with the app")
-                    sourceRow(label: "Mushaf", value: "Uthmani-tajweed text, Quran.com (CC BY 4.0)")
-                    sourceRow(label: "Audio and timings", value: "Bundled QuranData")
+                    Text("Offline Uthmani Mushaf with tajweed colouring. Audio and timings are bundled. Translation: M. Pickthall.")
+                        .font(Theme.cardSubtitle)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-        }
-    }
-
-    private func sourceRow(label: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.spacingMd) {
-            Text(label)
-                .font(Theme.surahMeta)
-                .foregroundStyle(Theme.textSecondary)
-            Spacer(minLength: Theme.spacingSm)
-            Text(value)
-                .font(Theme.cardSubtitle)
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.trailing)
         }
     }
 
@@ -217,7 +207,12 @@ struct SettingsView: View {
             ?? "Quran"
     }
 
+    /// The release number, e.g. V45. `VERSION` stamps the bundle at build
+    /// time, so the settings row and the IPA name can never disagree.
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        let raw = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+            as? String ?? "—"
+        let number = raw.split(separator: ".").first.map(String.init) ?? raw
+        return "V\(number)"
     }
 }

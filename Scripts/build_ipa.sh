@@ -173,10 +173,14 @@ cp "$OUT/QuranPlayer" "$APP/QuranPlayer"
 cp "$OUT/QuranWidget" "$APPEX/QuranWidget"
 
 # Substitute the Xcode-style build variables the plists still contain.
+RELEASE="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+
 subst_plist() {
     sed -e "s|\$(EXECUTABLE_NAME)|$2|g" \
         -e "s|\$(PRODUCT_BUNDLE_IDENTIFIER)|$3|g" \
-        -e "s|\$(PRODUCT_NAME)|$4|g" "$1"
+        -e "s|\$(PRODUCT_NAME)|$4|g" \
+        -e "s|\$(QURAN_VERSION)|${RELEASE}.0|g" \
+        -e "s|\$(QURAN_BUILD)|${RELEASE}|g" "$1"
 }
 subst_plist "$ROOT/App/Info.plist"    QuranPlayer "$APP_ID"    QuranPlayer > "$APP/Info.plist"
 subst_plist "$ROOT/Widget/Info.plist" QuranWidget "$WIDGET_ID" QuranWidget  > "$APPEX/Info.plist"

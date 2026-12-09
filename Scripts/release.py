@@ -80,6 +80,15 @@ def main() -> int:
     if not source.is_file():
         raise SystemExit(f"IPA not found: {source}")
 
+    # The next build will stamp this number into the bundle, so Settings
+    # always shows the same release as the IPA name.
+    (ROOT / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+    project = ROOT / "project.yml"
+    text = project.read_text(encoding="utf-8")
+    text = re.sub(r'(CFBundleShortVersionString: )"[0-9.]+"', rf'\1"{version}.0"', text)
+    text = re.sub(r'(CFBundleVersion: )"[0-9]+"', rf'\1"{version}"', text)
+    project.write_text(text, encoding="utf-8")
+
     RELEASES.mkdir(exist_ok=True)
     target = RELEASES / f"Quran App V{version}.ipa"
     shutil.copyfile(source, target)
