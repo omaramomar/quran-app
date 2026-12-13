@@ -245,6 +245,9 @@ struct CircleControl: View {
     /// so the pill draws it a little larger than a disc's glyph at the same
     /// hit-area size.
     var glyphSize: CGFloat? = nil
+    /// True when the control sits inside the bottom bar's interactive glass;
+    /// the bar supplies the press response, so no hand-made scale is added.
+    var usesNativeInteraction = false
     var label: String
     let action: () -> Void
 
@@ -274,7 +277,7 @@ struct CircleControl: View {
             // eye can see.
             .contentShape(showsDisc ? AnyShape(Circle()) : AnyShape(Rectangle()))
         }
-        .buttonStyle(PressableCircleStyle())
+        .circlePressStyle(native: usesNativeInteraction)
         .accessibilityLabel(label)
         // The glyph is replaced by a spinner while waiting on data, so without
         // this VoiceOver hears "Pause" over a stream that has not started.
@@ -305,6 +308,17 @@ struct CircleControl: View {
 
 /// Subtle press feedback: scale down rather than flash, so the black screen
 /// does not strobe.
+private extension View {
+    @ViewBuilder
+    func circlePressStyle(native: Bool) -> some View {
+        if native, #available(iOS 26, *) {
+            self.buttonStyle(.plain)
+        } else {
+            self.buttonStyle(PressableCircleStyle())
+        }
+    }
+}
+
 struct PressableCircleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

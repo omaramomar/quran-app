@@ -38,6 +38,9 @@ struct UnifiedControlPill: View {
     var onThumbnailFrameChange: ((CGRect) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// One namespace for the bar's glass effects. The system uses it to keep
+    /// the surface continuous across the bar's two configurations.
+    @Namespace private var glassNamespace
 
     /// One generator for the bar's lifetime. Creating one per tap means the
     /// first haptic of a session arrives late, because a fresh generator is
@@ -54,7 +57,14 @@ struct UnifiedControlPill: View {
 
     var body: some View {
         if showsNavigation || engine.isLoaded {
-            pill
+            if #available(iOS 26, *) {
+                // Scoped to the navigation strip, never to the whole app.
+                GlassEffectContainer(spacing: Theme.spacingXs) {
+                    pill
+                }
+            } else {
+                pill
+            }
         }
     }
 
@@ -75,14 +85,9 @@ struct UnifiedControlPill: View {
         }
         .padding(.horizontal, Theme.spacingXs)
         .padding(.vertical, Theme.spacingXs)
-        // The original pill's glass, restored verbatim from `256caef`: the
-        // system's frosted Liquid Glass, with no tint film laid over it. The
-        // old `GlassCard` put `bgCard` at 72% on top of the material, which
-        // covered the very refraction and edge definition the glass is for;
-        // that is what read as a generic black rounded rectangle.
-        // Apple's own Liquid Glass material and edge — no hand-drawn rim,
-        // no tint film, no imitation highlight. The system owns both.
-        .pillGlass()
+        // Apple's own material and edge. No tint film, no hand-drawn rim,
+        // no simulated highlight — the system renders the optical response.
+        .pillGlass(namespace: glassNamespace)
         // The progress meter keeps its original place — inside the pill, along
         // the bottom edge, inset so it never crosses the curve. It is not a
         // divider between regions; it belongs to the player and sits below all
@@ -175,7 +180,7 @@ struct UnifiedControlPill: View {
             // `.plain` gave no pressed state at all, which is a large part of
             // why the bar felt like a static label. This scales the content,
             // never the hit area or the pill.
-            .buttonStyle(PressablePillStyle())
+            .pillPressStyle()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(nowPlayingLabel)
             .accessibilityHint("Opens Now Playing")
@@ -193,6 +198,7 @@ struct UnifiedControlPill: View {
                 // A bare glyph needs a little more size than a disc's to
                 // carry the same weight at the same hit-area size.
                 glyphSize: 22,
+                usesNativeInteraction: true,
                 label: engine.isPlaying || engine.isBuffering ? "Pause" : "Play"
             ) {
                 // One light tap per press, on the user's action only: playback
@@ -227,7 +233,6 @@ struct UnifiedControlPill: View {
         HeroImage(reciterID: engine.reciterID ?? 0)
             .frame(width: 34, height: 34)
             .clipShape(Circle())
-            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
             // Window coordinates, so `RootView` can place the growing
             // portrait without knowing where inside the pill this sits.
             .onGeometryChange(for: CGRect.self) { proxy in
@@ -294,7 +299,7 @@ struct UnifiedControlPill: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PressablePillStyle())
+        .pillPressStyle()
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(isSelected ? .isSelected : AccessibilityTraits())
     }
@@ -303,37 +308,29 @@ struct UnifiedControlPill: View {
 // MARK: - Glass
 
 private extension View {
-    /// The bottom pill's Liquid Glass surface, restored from `256caef`
-    /// (`fix(pill): frosted Liquid Glass + specular rim`), the implementation
-    /// that shipped in v27.
-    ///
-    /// `.regular` is the adaptive, frosted variant the system tab bar and
-    /// Control Center use: it diffuses the content scrolling behind it instead
-    /// of staying fully clear. `.clear` was tried and read as "not glass" on
-    /// this app's dark backdrop.
-    ///
-    /// Deliberately **no tint layer on top**: a `Theme.bgCard` film at 72%
-    /// covers the material's refraction, rim and backdrop blending, which is
-    /// exactly what turned the previous pill into a generic dark rectangle.
-    /// The pill's tone now comes from the glass itself, as it did in v27.
-    ///
-    /// iOS 17–25 has no Liquid Glass API, so it gets the frosted
-    /// `ultraThinMaterial` capsule v27 shipped as its fallback. The specular
-    /// rim is applied by the caller so both paths get it.
+    /// The bottom bar's Liquid Glass surface. On iOS 26 the system owns the
+    /// material, the edge and the press response; the identity lets SwiftUI
+    /// morph the same surface between the bar's two configurations.
     @ViewBuilder
-    func pillGlass() -> some View {
+    func pillGlass(namespace: Namespace.ID) -> some View {
         if #available(iOS 26, *) {
-            // `.regular` in a Capsule is Apple's default Liquid Glass,
-            // the same material and edge the system tab bar uses.
-            glassEffect(.regular, in: Capsule())
+            self
+                .glassEffect(Glass.regular.interactive(), in: Capsule())
+                .glassEffectID("bottomNavigation", in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
-            background(
-                RoundedRectangle(
-                    cornerRadius: Theme.controlPillRadius,
-                    style: .continuous
-                )
-                .fill(.ultraThinMaterial)
-            )
+            self.background(Capsule().fill(.ultraThinMaterial))
+        }
+    }
+
+    /// Interactive glass supplies the press response on iOS 26, so the
+    /// hand-made scale/opacity press is kept only for the older fallback.
+    @ViewBuilder
+    func pillPressStyle() -> some View {
+        if #available(iOS 26, *) {
+            self.buttonStyle(.plain)
+        } else {
+            self.buttonStyle(PressablePillStyle())
         }
     }
 }

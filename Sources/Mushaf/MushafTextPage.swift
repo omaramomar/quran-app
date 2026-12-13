@@ -191,7 +191,7 @@ enum MushafTextLayout {
         bottoms.reserveCapacity(lines.count)
         var descents: [CGFloat] = []
         descents.reserveCapacity(lines.count)
-        for (index, line) in lines.enumerated() {
+        for line in lines {
             var ascent: CGFloat = 0
             var descent: CGFloat = 0
             var leading: CGFloat = 0
