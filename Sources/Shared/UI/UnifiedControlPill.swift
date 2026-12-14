@@ -44,14 +44,15 @@ struct UnifiedControlPill: View {
         }
     }
 
+    /// Exactly two surfaces, always. The leading circle and the long pill
+    /// swap contents: Home + player when collapsed, player + navigation when
+    /// expanded. No third surface and no duplicate Home circle.
     @ViewBuilder
     private var bar: some View {
         HStack(spacing: Theme.spacingMd) {
-            if showsNavigation { homeControl }
-
-            if expanded && showsNavigation {
-                compactPlayer
-                navigationPill
+            if showsNavigation {
+                if expanded { compactPlayer } else { homeControl }
+                if expanded { navigationPill } else { playerPill }
             } else {
                 playerPill
             }
@@ -76,10 +77,10 @@ struct UnifiedControlPill: View {
         }
         .buttonStyle(.plain)
         .barGlass(
-            id: "home",
+            id: "leading",
             shape: AnyShape(Circle()),
             namespace: glassNamespace,
-            transition: .identity
+            transition: .matchedGeometry
         )
         .accessibilityLabel(expanded ? "Collapse navigation" : "Expand navigation")
         .accessibilityHint("Switches between the player and navigation bars")
@@ -110,7 +111,7 @@ struct UnifiedControlPill: View {
         .padding(.horizontal, Theme.spacingSm)
         .overlay(alignment: .bottom) { playbackProgress }
         .barGlass(
-            id: "player",
+            id: "long",
             shape: AnyShape(Capsule()),
             namespace: glassNamespace,
             transition: .matchedGeometry
@@ -148,7 +149,9 @@ struct UnifiedControlPill: View {
 
     private var compactPlayer: some View {
         Button {
-            env.openNowPlaying()
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+                expanded = false
+            }
         } label: {
             Group {
                 if engine.isLoaded {
@@ -166,18 +169,13 @@ struct UnifiedControlPill: View {
         }
         .buttonStyle(.plain)
         .barGlass(
-            id: "player",
+            id: "leading",
             shape: AnyShape(Circle()),
             namespace: glassNamespace,
             transition: .matchedGeometry
         )
-        .accessibilityLabel(nowPlayingLabel)
-        .accessibilityHint("Opens Now Playing. Double tap to collapse navigation")
-        .onTapGesture(count: 2) {
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
-                expanded = false
-            }
-        }
+        .accessibilityLabel("Player, collapse navigation")
+        .accessibilityHint("Returns to the long player pill")
     }
 
     // MARK: - Navigation (long, expanded)
@@ -191,10 +189,10 @@ struct UnifiedControlPill: View {
         .frame(height: Theme.controlPillPlayerHeight)
         .padding(.horizontal, Theme.spacingXs)
         .barGlass(
-            id: "navigation",
+            id: "long",
             shape: AnyShape(Capsule()),
             namespace: glassNamespace,
-            transition: .materialize
+            transition: .matchedGeometry
         )
     }
 
