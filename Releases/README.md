@@ -4,6 +4,7 @@ Unsigned IPAs for sideloading. Each one is named `Quran App V<number>.ipa`.
 
 | Build | File | MD5 |
 | --- | --- | --- |
+| V51 | `Quran App V51.ipa` | `7abf0cfe143505590b4ff8f3b961499e` |
 | V50 | `Quran App V50.ipa` | `85e99a5bc81a13f444d32bc56f17f8c8` |
 | V49 | `Quran App V49.ipa` | `df8ff23f778b63d7d7042b0da7cbc9fc` |
 | V47 | `Quran App V47.ipa` | `b8d72451f58b47652d8cf2b7784ecfb9` |
