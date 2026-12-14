@@ -45,6 +45,7 @@ struct AllSurahsView: View {
             .padding(.top, Theme.spacingSm)
             .frame(maxWidth: .infinity)
         }
+        .hideChromeOnScroll(env: env)
         .screenBackground()
         .navigationTitle("All Surahs")
         .searchable(text: $query, prompt: "Search surahs")

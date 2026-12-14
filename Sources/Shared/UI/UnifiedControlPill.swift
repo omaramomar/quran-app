@@ -2,239 +2,228 @@ import QuranCore
 import SwiftUI
 import UIKit
 
-/// The app's only bottom chrome: **one** Liquid Glass surface that carries the
-/// player and the four destinations in a single horizontal run.
+/// The app's only bottom chrome.
 ///
-/// The order is the one the design calls for, left to right:
+/// Collapsed: a standalone circular Home control and the long player pill.
+/// Expanded: the same Home control, the player as a compact circle, and the
+/// long navigation pill carrying the other destinations.
 ///
-///     Home | now playing + play/pause | Reciters | Mushaf | Settings
-///
-/// The player is a region *inside* that run, not a bar above it: one glass
-/// surface, one silhouette, one specular rim. There is deliberately no divider
-/// between the player and the destinations — separation is carried by spacing
-/// and type, which is what keeps this reading as navigation rather than as two
-/// stacked controls.
-///
-/// The surface is `pillGlass()`: the system's frosted Liquid Glass with the
-/// v27 specular rim, and no tint film over it. A `GlassCard` would put the
-/// 72% `bgCard` tint in front of the glass and flatten it back into a dark
-/// rounded rectangle; that is the one thing this component must not be.
-///
-/// A `safeAreaInset` on the tab's stack, not an overlay: one call both floats
-/// it above the home indicator and insets the scroll content behind it, so no
-/// screen needs to know the pill exists.
-///
-/// `showsNavigation` is false in `ReadingView`, which lives inside the Now
-/// Playing cover: switching tabs from under a full-screen cover would navigate
-/// a screen the user cannot see, so that screen gets the player region only,
-/// in the same glass.
+/// All three surfaces live in one `GlassEffectContainer` and carry stable
+/// glass identities, so iOS 26 morphs the player between capsule and circle
+/// and materialises the navigation surface instead of crossfading two bars.
+/// Every tap action is the one the app already had.
 struct UnifiedControlPill: View {
     @ObservedObject var env: AppEnvironment
     var showsNavigation = true
-    /// Called with the artwork's frame in window coordinates. `RootView` uses
-    /// it as the origin of the Now Playing expansion, so the player grows out
-    /// of the exact thumbnail the user touched. `nil` in `ReadingView`, where
-    /// the player is already on screen.
     var onThumbnailFrameChange: ((CGRect) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// One namespace for the bar's glass effects. The system uses it to keep
-    /// the surface continuous across the bar's two configurations.
     @Namespace private var glassNamespace
+    @State private var expanded = false
 
-    /// One generator for the bar's lifetime. Creating one per tap means the
-    /// first haptic of a session arrives late, because a fresh generator is
-    /// not prepared; the system bar's selection tick never had that delay.
     private static let selectionFeedback = UISelectionFeedbackGenerator()
-
-    /// A light tap under play/pause, the one control in the bar that changes
-    /// the audio rather than the screen. Light, not medium: on the smallest
-    /// supported phone this button is pressed often, and feedback that lands
-    /// once is enough.
     private static let transportFeedback = UIImpactFeedbackGenerator(style: .light)
 
     private var engine: PlaybackEngine { env.engine }
 
     var body: some View {
-        if showsNavigation || engine.isLoaded {
-            if #available(iOS 26, *) {
-                // Scoped to the navigation strip, never to the whole app.
-                GlassEffectContainer(spacing: Theme.spacingXs) {
-                    pill
-                }
-            } else {
-                pill
-            }
-        }
-    }
-
-    private var pill: some View {
-        HStack(spacing: 0) {
-            if showsNavigation {
-                navigationItem(.home)
-            }
-
-            playerRegion
-
-            if showsNavigation {
-                navigationItem(.reciters)
-                ForEach(trailingTabs) { tab in
-                    navigationItem(tab)
+        Group {
+            if showsNavigation || engine.isLoaded {
+                if #available(iOS 26, *) {
+                    GlassEffectContainer(spacing: Theme.spacingMd) {
+                        bar
+                    }
+                } else {
+                    bar
                 }
             }
         }
-        .padding(.horizontal, Theme.spacingXs)
-        .padding(.vertical, Theme.spacingXs)
-        // Apple's own material and edge. No tint film, no hand-drawn rim,
-        // no simulated highlight — the system renders the optical response.
-        .pillGlass(namespace: glassNamespace)
-        // The progress meter keeps its original place — inside the pill, along
-        // the bottom edge, inset so it never crosses the curve. It is not a
-        // divider between regions; it belongs to the player and sits below all
-        // of them.
-        .overlay(alignment: .bottom) {
-            if engine.isLoaded { playbackProgress }
-        }
-        // Both generators are static, so first access is the first tap; this
-        // warms them when the bar appears instead of on that tap, which is the
-        // latency the static instances exist to avoid.
         .onAppear {
             Self.selectionFeedback.prepare()
             Self.transportFeedback.prepare()
         }
     }
 
-    // MARK: - The player region (between Home and Reciters)
-
-    /// Always occupies the slot: with no track it shows an honest inactive
-    /// state instead of vanishing, which would re-flow the destinations under
-    /// the user's finger the moment playback started.
     @ViewBuilder
-    private var playerRegion: some View {
-        if engine.isLoaded {
-            activePlayer
-                .frame(maxWidth: .infinity)
-                .layoutPriority(1)
-        } else {
-            Text("Not playing")
-                .font(Theme.cardSubtitle)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                // Centred on the same axis the surah title occupies when a
-                // track is loaded, so the slot does not jump between states.
-                .frame(maxWidth: .infinity)
-                .frame(height: Theme.controlPillPlayerHeight)
+    private var bar: some View {
+        HStack(spacing: Theme.spacingMd) {
+            if showsNavigation { homeControl }
+
+            if expanded && showsNavigation {
+                compactPlayer
+                navigationPill
+            } else {
+                playerPill
+            }
         }
+        .padding(.horizontal, showsNavigation ? Theme.spacingXs : 0)
     }
 
-    private var activePlayer: some View {
+    // MARK: - Home
+
+    private var homeControl: some View {
+        Button {
+            Self.selectionFeedback.selectionChanged()
+            env.tab = .home
+        } label: {
+            Image(systemName: AppEnvironment.Tab.home.systemImage)
+                .font(.system(size: Theme.navIconSize, weight: .medium))
+                .foregroundStyle(env.tab == .home ? Theme.textPrimary : Theme.textSecondary)
+                .frame(width: Theme.controlDiameter, height: Theme.controlDiameter)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .barGlass(
+            id: "home",
+            shape: AnyShape(Circle()),
+            namespace: glassNamespace,
+            transition: .identity
+        )
+        .accessibilityLabel(AppEnvironment.Tab.home.title)
+        .accessibilityAddTraits(env.tab == .home ? .isSelected : AccessibilityTraits())
+    }
+
+    // MARK: - Player (long, collapsed)
+
+    private var playerPill: some View {
         HStack(spacing: 0) {
-            // The whole track block opens Now Playing; play/pause is a
-            // sibling, not a child, so neither gesture can steal the other.
             Button {
                 env.openNowPlaying()
             } label: {
-                HStack(spacing: 0) {
+                HStack(spacing: Theme.spacingSm) {
                     thumbnail
-                        .padding(.leading, Theme.spacingSm)
-                        // One transport width, used as the chrome slot on
-                        // *both* sides of the title: the portrait on the left,
-                        // the play target on the right. Equal slots are what
-                        // put the title's centre on the region's centre —
-                        // neither the portrait's size nor the glyph's can move
-                        // it, because neither is part of the title's frame.
-                        .frame(
-                            width: Theme.controlDiameter,
-                            alignment: .leading
-                        )
-
-                    // One line, title only. The reciter name now lives in the
-                    // lock-screen metadata instead: the bar communicates the
-                    // recording through artwork and title so the title can
-                    // own the middle of the pill.
-                    Text(engine.currentSurah?.nameSimple ?? "")
-                        .font(Theme.cardTitle)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        // Exchanges with a short fade on a track change. The
-                        // animation is keyed to chapter/reciter, not to
-                        // progress, so the 4 Hz position ticks never touch it.
-                        .contentTransition(.opacity)
-                        .frame(maxWidth: .infinity)
-                        .animation(
-                            reduceMotion ? nil : .easeOut(duration: 0.22),
-                            value: engine.chapter
-                        )
-                        .animation(
-                            reduceMotion ? nil : .easeOut(duration: 0.22),
-                            value: engine.reciterID
-                        )
+                    playerTitle
                 }
-                // Fill the row before shaping the hit area: a single line is
-                // ~18pt tall, and a content shape drawn there would leave the
-                // top and bottom of the 48pt slot dead to taps.
-                .frame(maxHeight: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            // `.plain` gave no pressed state at all, which is a large part of
-            // why the bar felt like a static label. This scales the content,
-            // never the hit area or the pill.
-            .pillPressStyle()
+            .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(nowPlayingLabel)
             .accessibilityHint("Opens Now Playing")
 
-            CircleControl(
-                systemImage: engine.isPlaying ? "pause.fill" : "play.fill",
-                // 44, not 40: the touch target *is* the control now, and the
-                // project's 44pt minimum applies to it directly. The target is
-                // transparent — no disc, no lens, no ring.
-                diameter: 44,
-                emphasized: true,
-                isBusy: engine.isBuffering,
-                usesGlass: false,
-                showsDisc: false,
-                // A bare glyph needs a little more size than a disc's to
-                // carry the same weight at the same hit-area size.
-                glyphSize: 22,
-                usesNativeInteraction: true,
-                label: engine.isPlaying || engine.isBuffering ? "Pause" : "Play"
-            ) {
-                // One light tap per press, on the user's action only: playback
-                // state can also change from the lock screen or a finished
-                // surah, and those must stay silent.
-                Self.transportFeedback.impactOccurred(intensity: 0.7)
-                engine.togglePlayPause()
-            }
-            // Drives the native symbol replace inside the control, keyed to
-            // the audible state so the swap starts on the tap rather than on
-            // the buffer flag. Buffering is a spinner, not a symbol, so that
-            // edge is a plain replacement. nil under Reduce Motion.
-            .animation(
-                reduceMotion ? nil : .snappy(duration: 0.18),
-                value: engine.isPlaying
-            )
+            playControl
         }
         .frame(height: Theme.controlPillPlayerHeight)
+        .padding(.horizontal, Theme.spacingSm)
+        .overlay(alignment: .bottom) { playbackProgress }
+        .barGlass(
+            id: "player",
+            shape: AnyShape(Capsule()),
+            namespace: glassNamespace,
+            transition: .matchedGeometry
+        )
+        .contentShape(Capsule())
+        .onTapGesture(count: 2) {
+            guard showsNavigation else { return }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+                expanded.toggle()
+            }
+        }
+        .accessibilityHint("Double tap to expand navigation")
     }
 
-    private var nowPlayingLabel: String {
-        let surah = engine.currentSurah?.nameSimple ?? ""
-        let reciter = engine.currentReciter?.displayName ?? ""
-        return reciter.isEmpty ? "Now playing: \(surah)" : "Now playing: \(surah), \(reciter)"
+    private var playerTitle: some View {
+        Group {
+            if engine.isLoaded {
+                Text(engine.currentSurah?.nameSimple ?? "")
+                    .font(Theme.cardTitle)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .contentTransition(.opacity)
+            } else {
+                Text("Not Playing")
+                    .font(Theme.cardTitle)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 34, up from 30: the portrait is the player's only visual identity now
-    /// that the reciter name is gone, so it carries a little more presence —
-    /// but it stays inside its 44pt reserve, so it can never crowd the title.
-    /// This is still the exact frame the Now Playing expansion starts from.
+    // MARK: - Player (compact, expanded)
+
+    private var compactPlayer: some View {
+        Button {
+            env.openNowPlaying()
+        } label: {
+            Group {
+                if engine.isLoaded {
+                    HeroImage(reciterID: engine.reciterID ?? 0)
+                        .frame(width: Theme.controlDiameter - 8, height: Theme.controlDiameter - 8)
+                        .clipShape(Circle())
+                } else {
+                    Image(systemName: "music.note")
+                        .font(.system(size: Theme.navIconSize, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(width: Theme.controlDiameter, height: Theme.controlDiameter)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .barGlass(
+            id: "player",
+            shape: AnyShape(Circle()),
+            namespace: glassNamespace,
+            transition: .matchedGeometry
+        )
+        .accessibilityLabel(nowPlayingLabel)
+        .accessibilityHint("Opens Now Playing. Double tap to collapse navigation")
+        .onTapGesture(count: 2) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+                expanded = false
+            }
+        }
+    }
+
+    // MARK: - Navigation (long, expanded)
+
+    private var navigationPill: some View {
+        HStack(spacing: 0) {
+            ForEach(trailingTabs, id: \.self) { tab in
+                navigationItem(tab)
+            }
+        }
+        .frame(height: Theme.controlPillPlayerHeight)
+        .padding(.horizontal, Theme.spacingXs)
+        .barGlass(
+            id: "navigation",
+            shape: AnyShape(Capsule()),
+            namespace: glassNamespace,
+            transition: .materialize
+        )
+    }
+
+    private var trailingTabs: [AppEnvironment.Tab] {
+        AppEnvironment.Tab.allCases.filter { $0 != .home }
+    }
+
+    private func navigationItem(_ tab: AppEnvironment.Tab) -> some View {
+        let isSelected = env.tab == tab
+        return Button {
+            guard !isSelected else { return }
+            Self.selectionFeedback.selectionChanged()
+            env.tab = tab
+        } label: {
+            Image(systemName: tab.systemImage)
+                .font(.system(size: Theme.navIconSize, weight: .medium))
+                .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
+                .frame(width: Theme.controlDiameter, height: Theme.controlPillPlayerHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : AccessibilityTraits())
+    }
+
+    // MARK: - Player details
+
     private var thumbnail: some View {
         HeroImage(reciterID: engine.reciterID ?? 0)
             .frame(width: 34, height: 34)
             .clipShape(Circle())
-            // Window coordinates, so `RootView` can place the growing
-            // portrait without knowing where inside the pill this sits.
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
             } action: { frame in
@@ -242,9 +231,24 @@ struct UnifiedControlPill: View {
             }
     }
 
-    /// The original v27 meter: two 2pt capsules, accent over grey, inset 16pt
-    /// from the pill's ends and 4pt from its bottom edge so the line never
-    /// crosses the capsule's bottom curve.
+    private var playControl: some View {
+        CircleControl(
+            systemImage: engine.isPlaying ? "pause.fill" : "play.fill",
+            diameter: 44,
+            emphasized: true,
+            isBusy: engine.isBuffering,
+            usesGlass: false,
+            showsDisc: false,
+            glyphSize: 22,
+            usesNativeInteraction: true,
+            label: engine.isPlaying || engine.isBuffering ? "Pause" : "Play"
+        ) {
+            Self.transportFeedback.impactOccurred(intensity: 0.7)
+            engine.togglePlayPause()
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: engine.isPlaying)
+    }
+
     private var playbackProgress: some View {
         GeometryReader { proxy in
             let width = proxy.size.width * CGFloat(engine.progress)
@@ -260,108 +264,46 @@ struct UnifiedControlPill: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: - Destinations
-
-    /// Everything after Reciters, in the order the tab enum declares. Derived
-    /// rather than hardcoded so a destination added later still lands in the
-    /// pill instead of silently disappearing.
-    private var trailingTabs: [AppEnvironment.Tab] {
-        AppEnvironment.Tab.allCases.filter { $0 != .home && $0 != .reciters }
-    }
-
-    private func navigationItem(_ tab: AppEnvironment.Tab) -> some View {
-        let isSelected = env.tab == tab
-        return Button {
-            guard !isSelected else { return }
-            // The system bar's selection haptic, which a custom bar drops by
-            // default. Feedback lives on the tap, not on the state change, so
-            // a programmatic tab switch never buzzes.
-            Self.selectionFeedback.selectionChanged()
-            env.tab = tab
-        } label: {
-            Image(systemName: tab.systemImage)
-                .font(.system(size: Theme.navIconSize, weight: .medium))
-                // White versus secondary grey is the whole selected
-                // treatment, exactly as the system bar did here: both states
-                // already use the filled symbol, so a second icon set would be
-                // a second language.
-                .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
-                // The old bar swapped white/grey instantly. An 0.18s fade is
-                // the selection transition: the previous destination dims
-                // while the new one brightens, nothing moves, nothing reflows.
-                .animation(.easeOut(duration: 0.18), value: isSelected)
-                // Icons only: the text labels are gone, so the glyph is
-                // centred in the whole 46×48 destination. `accessibilityLabel`
-                // below still names it, so nothing is lost to VoiceOver.
-                .frame(
-                    width: Theme.navItemWidth,
-                    height: Theme.controlPillPlayerHeight
-                )
-                .contentShape(Rectangle())
-        }
-        .pillPressStyle()
-        .accessibilityLabel(tab.title)
-        .accessibilityAddTraits(isSelected ? .isSelected : AccessibilityTraits())
+    private var nowPlayingLabel: String {
+        let surah = engine.currentSurah?.nameSimple ?? ""
+        let reciter = engine.currentReciter?.displayName ?? ""
+        return reciter.isEmpty ? "Now playing: \(surah)" : "Now playing: \(surah), \(reciter)"
     }
 }
 
-// MARK: - Glass
+// MARK: - Native glass
 
 private extension View {
-    /// The bottom bar's Liquid Glass surface. On iOS 26 the system owns the
-    /// material, the edge and the press response; the identity lets SwiftUI
-    /// morph the same surface between the bar's two configurations.
+    /// Apple's genuine Liquid Glass on iOS 26, with a stable identity so the
+    /// same surface can morph between its collapsed and expanded shapes.
+    /// Older systems keep a reasonable material fallback.
     @ViewBuilder
-    func pillGlass(namespace: Namespace.ID) -> some View {
+    func barGlass(
+        id: String,
+        shape: AnyShape,
+        namespace: Namespace.ID,
+        transition: BarGlassTransition
+    ) -> some View {
         if #available(iOS 26, *) {
-            self
-                .glassEffect(Glass.regular.interactive(), in: Capsule())
-                .glassEffectID("bottomNavigation", in: namespace)
-                .glassEffectTransition(.matchedGeometry)
+            let systemTransition: GlassEffectTransition = {
+                switch transition {
+                case .identity: return .identity
+                case .matchedGeometry: return .matchedGeometry
+                case .materialize: return .materialize
+                }
+            }()
+            AnyView(
+                self
+                    .glassEffect(Glass.regular.interactive(), in: shape)
+                    .glassEffectID(id, in: namespace)
+                    .glassEffectTransition(systemTransition)
+            )
         } else {
-            self.background(Capsule().fill(.ultraThinMaterial))
-        }
-    }
-
-    /// Interactive glass supplies the press response on iOS 26, so the
-    /// hand-made scale/opacity press is kept only for the older fallback.
-    @ViewBuilder
-    func pillPressStyle() -> some View {
-        if #available(iOS 26, *) {
-            self.buttonStyle(.plain)
-        } else {
-            self.buttonStyle(PressablePillStyle())
+            AnyView(self.background(shape.fill(.ultraThinMaterial)))
         }
     }
 }
 
-// MARK: - Interaction
-
-/// Press feedback for the pill's regions.
-///
-/// `.plain` gave no acknowledgement at all, which is most of why the bar read
-/// as a picture of a navigation control rather than one. The label scales to
-/// 0.97 and drops to 82% while held: immediate on touch-down, then a short
-/// spring on release so it settles instead of stopping dead. 0.86 damping has
-/// no visible overshoot at 3%, so this reads as weight, not bounce.
-/// `scaleEffect` is a transform, so layout, the destination widths and the
-/// pill's own frame never change; only the drawn frame shrinks, and with it the
-/// hit area by 3% while the press is held.
-///
-/// With Reduce Motion on, the scale is skipped and only the opacity responds,
-/// so the control still answers the finger without moving.
-private struct PressablePillStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(
-                configuration.isPressed && !UIAccessibility.isReduceMotionEnabled ? 0.97 : 1
-            )
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(
-                UIAccessibility.isReduceMotionEnabled
-                    ? .easeOut(duration: 0.12)
-                    : .spring(response: 0.26, dampingFraction: 0.86),
-                value: configuration.isPressed
-            )
-    }
+private enum BarGlassTransition {
+    case identity, matchedGeometry, materialize
 }

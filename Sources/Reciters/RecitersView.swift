@@ -45,6 +45,7 @@ struct RecitersView: View {
             .padding(.top, Theme.spacingSm)
             .frame(maxWidth: .infinity)
         }
+        .hideChromeOnScroll(env: env)
         .screenBackground()
         .navigationTitle("Reciters")
         // The spec's tab bar asks for a magnifier; this is the only screen

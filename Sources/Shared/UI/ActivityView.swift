@@ -30,6 +30,7 @@ struct ActivityView: View {
             .padding(.top, Theme.spacingSection)
             .padding(.bottom, Theme.spacingSection)
         }
+        .hideChromeOnScroll(env: env)
         .scrollIndicators(.hidden)
         .screenBackground()
         .navigationTitle("Activity")

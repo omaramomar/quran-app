@@ -246,6 +246,7 @@ struct MushafReaderView: View {
                         Theme.controlPillPlayerHeight + Theme.spacingSection * 3
                     )
                 }
+                .hideChromeOnScroll(env: env)
                 .scrollIndicators(.hidden)
                 .scrollPosition(id: $visibleRowID, anchor: .top)
                 .scrollContentBackground(.hidden)
@@ -566,17 +567,12 @@ struct MushafReaderView: View {
                 width: width,
                 maxPageHeight: maxPageHeight,
                 showsTajweed: showsTajweed,
-                // A Mushaf page is flush on both edges, but CoreText's
-                // justification corrupts right-to-left text: a justified line
-                // comes back with its glyphs in logical order and increasing
-                // x, so every word reads left to right. The bismillah above is
-                // the control — it is a single final line, never justified, and
-                // it renders correctly in the same face and paragraph style.
-                //
-                // So the page is right-aligned and never justified, by any
-                // route: the lines hang from the right margin and stay ragged
-                // on the left. Correct reading order first.
-                alignment: .right,
+                // Each line is centred in the measure. CoreText still breaks
+                // the paragraph at word boundaries and shapes every word; the
+                // reader only places the finished line, so RTL order, joins,
+                // tashkeel and ayah markers are untouched. Justification is
+                // never requested — it reordered these lines on device.
+                alignment: .center,
                 pageNumbers: pageNumbers
             )
             // `slices` is empty when the measured page has no lines at all —

@@ -49,6 +49,9 @@ final class AppEnvironment: ObservableObject {
 
     @Published var tab: Tab = .home
     @Published var cover: Cover?
+    /// Shared chrome visibility: a double tap or a downward scroll hides the
+    /// bottom bar and the top controls on every screen.
+    @Published var chromeHidden = false
 
     /// Synced Text (spec §7) is a sheet over Now Playing, so its presentation
     /// lives on the environment the same way the cover does.

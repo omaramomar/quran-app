@@ -39,6 +39,7 @@ struct ReciterDetailView: View {
                 .padding(.top, Theme.spacingSection)
             }
         }
+        .hideChromeOnScroll(env: env)
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .overlay(alignment: .topLeading) {

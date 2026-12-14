@@ -29,6 +29,7 @@ struct SettingsView: View {
             .padding(.bottom, Theme.spacingSection)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .hideChromeOnScroll(env: env)
         .screenBackground()
         .navigationTitle("Settings")
     }

@@ -55,8 +55,6 @@ struct ContentView: View {
     /// truth for the content frame underneath. Portrait-only, so the values
     /// stay valid for the life of the presentation.
     @State private var nowPlayingInsets = EdgeInsets()
-    /// Double-tap immersive mode on the Mushaf tab.
-    @State private var mushafChromeHidden = false
 
     /// Cancels the delayed content fade if the player closes mid-open.
     @State private var nowPlayingReveal: Task<Void, Never>?
@@ -74,19 +72,19 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $env.tab) {
-            tabRoot(.home) { HomeView(env: env) }
-            tabRoot(.reciters) { RecitersView(env: env) }
+            tabRoot(.home, hidesBottomBar: env.chromeHidden) { HomeView(env: env) }
+            tabRoot(.reciters, hidesBottomBar: env.chromeHidden) { RecitersView(env: env) }
             // The Mushaf always opens at the first surah in the canonical data.
             // A saved reading position is still recorded, but reopening the app
             // must never look as though the Quran begins at Al-Baqarah.
-            tabRoot(.mushaf, hidesBottomBar: mushafChromeHidden) {
+            tabRoot(.mushaf, hidesBottomBar: env.chromeHidden) {
                 MushafReaderView(
                     env: env,
                     chapter: env.loader.chapters.first?.id ?? 1,
-                    chromeHidden: $mushafChromeHidden
+                    chromeHidden: $env.chromeHidden
                 )
             }
-            tabRoot(.settings) { SettingsView(env: env) }
+            tabRoot(.settings, hidesBottomBar: env.chromeHidden) { SettingsView(env: env) }
         }
         .tint(Theme.accent)
         // The overlay is the modal surface while it is up: the tabs behind it

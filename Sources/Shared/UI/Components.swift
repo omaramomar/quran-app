@@ -369,6 +369,47 @@ extension View {
 }
 
 
+// MARK: - Scroll-driven chrome
+
+/// Hides the bottom bar and top controls while the user scrolls down, and
+/// brings them back on the first upward movement. One modifier is attached to
+/// each vertical ScrollView; the state itself lives in `AppEnvironment`, so
+/// every screen shares the same rule and a double tap can override it.
+@available(iOS 18.0, *)
+private struct ChromeScrollModifier: ViewModifier {
+    @ObservedObject var env: AppEnvironment
+    @State private var lastOffset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y
+            } action: { _, offset in
+                let delta = offset - lastOffset
+                lastOffset = offset
+                if offset <= 0 {
+                    env.chromeHidden = false
+                } else if delta > 2 {
+                    env.chromeHidden = true
+                } else if delta < -2 {
+                    env.chromeHidden = false
+                }
+            }
+    }
+}
+
+extension View {
+    /// Attach to a vertical ScrollView only.
+    @ViewBuilder
+    func hideChromeOnScroll(env: AppEnvironment) -> some View {
+        if #available(iOS 18.0, *) {
+            modifier(ChromeScrollModifier(env: env))
+        } else {
+            self
+        }
+    }
+}
+
 // MARK: - Dual-weight scrubber (spec §5.3, §6)
 
 /// Elapsed portion is 4pt pure white, remaining is 2pt translucent grey, and
