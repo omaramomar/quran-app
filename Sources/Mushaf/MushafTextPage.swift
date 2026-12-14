@@ -298,9 +298,9 @@ enum MushafTextLayout {
                         words: wordLines(
                             of: line,
                             source: text,
-                            leftEdge: 0,
-                            rightEdge: x + lineWidth,
-                            space: space
+                            measure: width,
+                            space: space,
+                            centered: alignment == .center
                         )
                     )
                 )
@@ -349,9 +349,9 @@ enum MushafTextLayout {
     private static func wordLines(
         of line: CTLine,
         source: NSAttributedString,
-        leftEdge: CGFloat,
-        rightEdge: CGFloat,
-        space: CGFloat
+        measure: CGFloat,
+        space: CGFloat,
+        centered: Bool
     ) -> [MushafWordLine] {
         let range = CTLineGetStringRange(line)
         guard range.location >= 0, range.length > 0 else { return [] }
@@ -388,12 +388,18 @@ enum MushafTextLayout {
         // Every line therefore ends exactly on the measure. Counting the
         // gaps twice made lines wider than the page and clipped the first
         // word off the left edge.
-        let shortfall = (rightEdge - leftEdge) - inked - naturalGaps
+        let shortfall = measure - inked - naturalGaps
         let gap = tokens.count > 1
             ? min(space * 2, space + max(0, shortfall / CGFloat(tokens.count - 1)))
             : space
+        let inkedWidth = inked + gap * CGFloat(max(0, tokens.count - 1))
         var words: [MushafWordLine] = []
         words.reserveCapacity(tokens.count)
+        // Centre the *ink*, not CoreText's line box: a ragged left edge would
+        // otherwise push the visible text off centre even when the box is not.
+        let rightEdge = centered
+            ? (measure + inkedWidth) / 2
+            : measure
         var cursor = rightEdge
         for token in tokens {
             cursor -= token.width

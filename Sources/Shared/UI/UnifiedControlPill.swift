@@ -26,6 +26,12 @@ struct UnifiedControlPill: View {
 
     private var engine: PlaybackEngine { env.engine }
 
+    /// One unhurried, system-style transition for the whole swap. The glass
+    /// identities do the morph; this only times the state change.
+    private var barAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.62)
+    }
+
     var body: some View {
         Group {
             if showsNavigation || engine.isLoaded {
@@ -65,7 +71,7 @@ struct UnifiedControlPill: View {
     private var homeControl: some View {
         Button {
             Self.selectionFeedback.selectionChanged()
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+            withAnimation(barAnimation) {
                 expanded.toggle()
             }
         } label: {
@@ -119,7 +125,7 @@ struct UnifiedControlPill: View {
         .contentShape(Capsule())
         .onTapGesture(count: 2) {
             guard showsNavigation else { return }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+            withAnimation(barAnimation) {
                 expanded.toggle()
             }
         }
@@ -149,7 +155,7 @@ struct UnifiedControlPill: View {
 
     private var compactPlayer: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+            withAnimation(barAnimation) {
                 expanded = false
             }
         } label: {
