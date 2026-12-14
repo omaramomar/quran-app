@@ -64,11 +64,13 @@ struct UnifiedControlPill: View {
     private var homeControl: some View {
         Button {
             Self.selectionFeedback.selectionChanged()
-            env.tab = .home
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+                expanded.toggle()
+            }
         } label: {
             Image(systemName: AppEnvironment.Tab.home.systemImage)
                 .font(.system(size: Theme.navIconSize, weight: .medium))
-                .foregroundStyle(env.tab == .home ? Theme.textPrimary : Theme.textSecondary)
+                .foregroundStyle(Theme.textPrimary)
                 .frame(width: Theme.controlDiameter, height: Theme.controlDiameter)
                 .contentShape(Circle())
         }
@@ -79,8 +81,8 @@ struct UnifiedControlPill: View {
             namespace: glassNamespace,
             transition: .identity
         )
-        .accessibilityLabel(AppEnvironment.Tab.home.title)
-        .accessibilityAddTraits(env.tab == .home ? .isSelected : AccessibilityTraits())
+        .accessibilityLabel(expanded ? "Collapse navigation" : "Expand navigation")
+        .accessibilityHint("Switches between the player and navigation bars")
     }
 
     // MARK: - Player (long, collapsed)
@@ -196,8 +198,10 @@ struct UnifiedControlPill: View {
         )
     }
 
+    /// The expanded bar carries every destination, including Home, because
+    /// the circular Home control is now the expand/collapse trigger.
     private var trailingTabs: [AppEnvironment.Tab] {
-        AppEnvironment.Tab.allCases.filter { $0 != .home }
+        AppEnvironment.Tab.allCases
     }
 
     private func navigationItem(_ tab: AppEnvironment.Tab) -> some View {
