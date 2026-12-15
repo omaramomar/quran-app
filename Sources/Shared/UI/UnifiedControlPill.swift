@@ -29,7 +29,7 @@ struct UnifiedControlPill: View {
     /// One unhurried, system-style transition for the whole swap. The glass
     /// identities do the morph; this only times the state change.
     private var barAnimation: Animation? {
-        reduceMotion ? nil : .smooth(duration: 0.62)
+        reduceMotion ? nil : .smooth(duration: 0.9, extraBounce: 0.04)
     }
 
     var body: some View {
@@ -48,6 +48,9 @@ struct UnifiedControlPill: View {
             Self.selectionFeedback.prepare()
             Self.transportFeedback.prepare()
         }
+        // Drive the layout/identity change as well as the button action.
+        // Without this the surfaces snap even though withAnimation is used.
+        .animation(barAnimation, value: expanded)
     }
 
     /// Exactly two surfaces, always. The leading circle and the long pill
@@ -64,6 +67,7 @@ struct UnifiedControlPill: View {
             }
         }
         .padding(.horizontal, showsNavigation ? Theme.spacingXs : 0)
+        .animation(barAnimation, value: expanded)
     }
 
     // MARK: - Home
