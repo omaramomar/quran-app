@@ -90,8 +90,7 @@ struct UnifiedControlPill: View {
             id: "navigation",
             shape: AnyShape(Circle()),
             namespace: glassNamespace,
-            transition: .matchedGeometry,
-            tint: env.tab == .home ? .blue : nil
+            transition: .matchedGeometry
         )
         .accessibilityLabel(expanded ? "Collapse navigation" : "Expand navigation")
         .accessibilityHint("Switches between the player and navigation bars")
@@ -192,53 +191,19 @@ struct UnifiedControlPill: View {
     // MARK: - Navigation (long, expanded)
 
     private var navigationPill: some View {
-        let tabs = trailingTabs
-        let selected = max(0, tabs.firstIndex(of: env.tab) ?? 0)
-        let centreOffset = CGFloat(selected - (tabs.count - 1) / 2)
-            * Theme.controlDiameter
-
-        return ZStack {
-            // The bar itself stays untinted: the selected item carries the
-            // colour, the way the system tab bar does.
-            Capsule()
-                .barGlass(
-                    id: "navigation",
-                    shape: AnyShape(Capsule()),
-                    namespace: glassNamespace,
-                    transition: .matchedGeometry
-                )
-
-            selectedTabGlass
-                .frame(
-                    width: Theme.controlDiameter,
-                    height: Theme.controlPillPlayerHeight - 10
-                )
-                .offset(x: centreOffset)
-                .animation(barAnimation, value: env.tab)
-
-            HStack(spacing: 0) {
-                ForEach(tabs, id: \.self) { tab in
-                    navigationItem(tab)
-                }
+        HStack(spacing: 0) {
+            ForEach(trailingTabs, id: \.self) { tab in
+                navigationItem(tab)
             }
         }
         .frame(height: Theme.controlPillPlayerHeight)
         .padding(.horizontal, Theme.spacingXs)
-    }
-
-    /// A tinted Liquid Glass shape behind the active destination. Its glass
-    /// identity is constant, so switching tabs moves the same glow rather
-    /// than fading one out and another in.
-    @ViewBuilder
-    private var selectedTabGlass: some View {
-        if #available(iOS 26, *) {
-            Capsule()
-                .glassEffect(Glass.regular.tint(.blue), in: Capsule())
-                .glassEffectID("selectedTab", in: glassNamespace)
-                .glassEffectTransition(.matchedGeometry)
-        } else {
-            Capsule().fill(Color.blue.opacity(0.18))
-        }
+        .barGlass(
+            id: "navigation",
+            shape: AnyShape(Capsule()),
+            namespace: glassNamespace,
+            transition: .matchedGeometry
+        )
     }
 
     /// The expanded bar carries every destination, including Home, because
@@ -329,8 +294,7 @@ private extension View {
         id: String,
         shape: AnyShape,
         namespace: Namespace.ID,
-        transition: BarGlassTransition,
-        tint: Color? = nil
+        transition: BarGlassTransition
     ) -> some View {
         if #available(iOS 26, *) {
             let systemTransition: GlassEffectTransition = {
@@ -340,10 +304,9 @@ private extension View {
                 case .materialize: return .materialize
                 }
             }()
-            let glass = Glass.regular.interactive().tint(tint)
             AnyView(
                 self
-                    .glassEffect(glass, in: shape)
+                    .glassEffect(Glass.regular.interactive(), in: shape)
                     .glassEffectID(id, in: namespace)
                     .glassEffectTransition(systemTransition)
             )
