@@ -29,7 +29,7 @@ struct UnifiedControlPill: View {
     /// One unhurried, system-style transition for the whole swap. The glass
     /// identities do the morph; this only times the state change.
     private var barAnimation: Animation? {
-        reduceMotion ? nil : .smooth(duration: 0.9, extraBounce: 0.04)
+        reduceMotion ? nil : .smooth(duration: 1.2, extraBounce: 0.08)
     }
 
     var body: some View {
@@ -87,7 +87,7 @@ struct UnifiedControlPill: View {
         }
         .buttonStyle(.plain)
         .barGlass(
-            id: "leading",
+            id: "navigation",
             shape: AnyShape(Circle()),
             namespace: glassNamespace,
             transition: .matchedGeometry
@@ -121,7 +121,7 @@ struct UnifiedControlPill: View {
         .padding(.horizontal, Theme.spacingSm)
         .overlay(alignment: .bottom) { playbackProgress }
         .barGlass(
-            id: "long",
+            id: "player",
             shape: AnyShape(Capsule()),
             namespace: glassNamespace,
             transition: .matchedGeometry
@@ -179,7 +179,7 @@ struct UnifiedControlPill: View {
         }
         .buttonStyle(.plain)
         .barGlass(
-            id: "leading",
+            id: "player",
             shape: AnyShape(Circle()),
             namespace: glassNamespace,
             transition: .matchedGeometry
@@ -199,7 +199,7 @@ struct UnifiedControlPill: View {
         .frame(height: Theme.controlPillPlayerHeight)
         .padding(.horizontal, Theme.spacingXs)
         .barGlass(
-            id: "long",
+            id: "navigation",
             shape: AnyShape(Capsule()),
             namespace: glassNamespace,
             transition: .matchedGeometry
