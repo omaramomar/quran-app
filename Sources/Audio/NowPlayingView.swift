@@ -61,7 +61,7 @@ struct NowPlayingView: View {
                     topNav
 
                     ScrollView(.vertical) {
-                        column
+                        column(height: columnHeight)
                             .padding(.horizontal, Theme.spacingScreen)
                             .padding(.bottom, Theme.spacingScreen)
                             // `idealHeight` is the load-bearing half: a scroll
@@ -124,11 +124,14 @@ struct NowPlayingView: View {
     /// when the nav shared this stack. When the column does not fit they
     /// collapse to their minimums and the scroll view takes over — which is
     /// the whole difference from the old layout.
-    private var column: some View {
+    private func column(height: CGFloat) -> some View {
         VStack(spacing: 0) {
             Spacer(minLength: Theme.spacingMd)
             header
-            Spacer(minLength: Theme.spacingScreen)
+            // A real minimum, not a flexible spacer: the transport belongs
+            // low on the screen, and the reading cards stay below the fold
+            // until the listener scrolls for them.
+            Spacer(minLength: max(Theme.spacingScreen, height * 0.32))
             scrubberBlock
             controls
                 .padding(.top, Theme.spacingSection)
@@ -136,7 +139,7 @@ struct NowPlayingView: View {
                 retryRow(message)
                     .padding(.top, Theme.spacingMd)
             }
-            Spacer(minLength: Theme.spacingScreen)
+            Spacer(minLength: max(Theme.spacingScreen, height * 0.18))
             cards
         }
     }
