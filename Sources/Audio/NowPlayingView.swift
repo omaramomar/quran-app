@@ -46,7 +46,7 @@ struct NowPlayingView: View {
             // The column is deliberately taller than the viewport. That is
             // what makes the lower cards reachable only by scrolling and
             // keeps the transport low on the screen on every device.
-            let contentHeight = columnHeight + max(260, columnHeight * 0.4)
+            let contentHeight = columnHeight + max(200, columnHeight * 0.28)
 
             ZStack(alignment: .top) {
                 if showsHero {
@@ -135,7 +135,7 @@ struct NowPlayingView: View {
             // A real minimum, not a flexible spacer: the transport belongs
             // low on the screen, and the reading cards stay below the fold
             // until the listener scrolls for them.
-            Spacer(minLength: max(Theme.spacingScreen, height * 0.45))
+            Spacer(minLength: max(Theme.spacingScreen, height * 0.35))
             scrubberBlock
             controls
                 .padding(.top, Theme.spacingSection)
