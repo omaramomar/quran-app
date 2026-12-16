@@ -43,6 +43,10 @@ struct NowPlayingView: View {
             // or any larger type later — the content scrolls instead of
             // overflowing the screen.
             let columnHeight = max(proxy.size.height - navHeight, 0)
+            // The column is deliberately taller than the viewport. That is
+            // what makes the lower cards reachable only by scrolling and
+            // keeps the transport low on the screen on every device.
+            let contentHeight = columnHeight + max(260, columnHeight * 0.4)
 
             ZStack(alignment: .top) {
                 if showsHero {
@@ -61,7 +65,7 @@ struct NowPlayingView: View {
                     topNav
 
                     ScrollView(.vertical) {
-                        column(height: columnHeight)
+                        column(height: columnHeight, minimumHeight: contentHeight)
                             .padding(.horizontal, Theme.spacingScreen)
                             .padding(.bottom, Theme.spacingScreen)
                             // `idealHeight` is the load-bearing half: a scroll
@@ -76,8 +80,8 @@ struct NowPlayingView: View {
                             // the column legitimately needs more (error row,
                             // short screen), the VStack reports its own taller
                             // height and the scroll view scrolls.
-                            .frame(minHeight: columnHeight,
-                                   idealHeight: columnHeight,
+                            .frame(minHeight: contentHeight,
+                                   idealHeight: contentHeight,
                                    alignment: .top)
                     }
                     // No rubber-banding when the whole column already fits:
@@ -124,14 +128,14 @@ struct NowPlayingView: View {
     /// when the nav shared this stack. When the column does not fit they
     /// collapse to their minimums and the scroll view takes over — which is
     /// the whole difference from the old layout.
-    private func column(height: CGFloat) -> some View {
+    private func column(height: CGFloat, minimumHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             Spacer(minLength: Theme.spacingMd)
             header
             // A real minimum, not a flexible spacer: the transport belongs
             // low on the screen, and the reading cards stay below the fold
             // until the listener scrolls for them.
-            Spacer(minLength: max(Theme.spacingScreen, height * 0.32))
+            Spacer(minLength: max(Theme.spacingScreen, height * 0.45))
             scrubberBlock
             controls
                 .padding(.top, Theme.spacingSection)
@@ -139,7 +143,7 @@ struct NowPlayingView: View {
                 retryRow(message)
                     .padding(.top, Theme.spacingMd)
             }
-            Spacer(minLength: max(Theme.spacingScreen, height * 0.18))
+            Spacer(minLength: max(Theme.spacingScreen, height * 0.25))
             cards
         }
     }
