@@ -24,6 +24,8 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spacingSection) {
+                topNames
+
                 if env.history.totalSeconds() > 0 {
                     continueCard
                 }
@@ -54,6 +56,25 @@ struct HomeView: View {
         )
         .scrollContentBackground(.hidden)
         .navigationTitle("Home")
+    }
+
+    /// The active reciter and surah, at the very top of Home.
+    private var topNames: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(env.loader.reciter(env.settings.reciterID)?.displayName
+                 ?? env.engine.currentReciter?.displayName ?? "")
+                .font(Theme.cardTitle)
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+            Text((env.engine.currentSurah
+                  ?? env.loader.surah(env.settings.resumeChapter))?
+                 .nameSimple ?? "")
+                .font(Theme.cardSubtitle)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Continue
@@ -395,24 +416,6 @@ struct HomeView: View {
                         goalHours = nearestHours(target)
                         showingGoalEditor = true
                     }
-                }
-
-                // What this progress belongs to: the active reciter and the
-                // surah the listener is on. Kept above the bar so the number
-                // is never anonymous.
-                HStack(spacing: Theme.spacingSm) {
-                    Text(env.loader.reciter(env.settings.reciterID)?.displayName
-                         ?? env.engine.currentReciter?.displayName ?? "")
-                        .font(Theme.cardSubtitle)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: Theme.spacingXs)
-                    Text((env.engine.currentSurah
-                          ?? env.loader.surah(env.settings.resumeChapter))?
-                         .nameSimple ?? "")
-                        .font(Theme.cardSubtitle)
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
                 }
 
                 progressBar(percent, isGoal: isGoal)

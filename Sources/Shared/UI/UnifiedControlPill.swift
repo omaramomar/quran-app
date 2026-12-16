@@ -115,7 +115,22 @@ struct UnifiedControlPill: View {
             .accessibilityLabel(nowPlayingLabel)
             .accessibilityHint("Opens Now Playing")
 
-            playControl
+            HStack(spacing: 2) {
+                miniTransport(
+                    "backward.end.fill", label: "Previous surah"
+                ) { engine.skipToPrevious() }
+                miniTransport(
+                    "gobackward.15", label: "Back 15 seconds"
+                ) { engine.rewind15() }
+                playControl
+                miniTransport(
+                    "repeat", label: "Repeat this surah",
+                    active: engine.repeatMode != .off
+                ) { env.toggleRepeat() }
+                miniTransport(
+                    "forward.end.fill", label: "Next surah"
+                ) { engine.skipToNext() }
+            }
         }
         .frame(height: Theme.controlPillPlayerHeight)
         .padding(.horizontal, Theme.spacingSm)
@@ -243,15 +258,34 @@ struct UnifiedControlPill: View {
             }
     }
 
+    private func miniTransport(
+        _ image: String,
+        label: String,
+        active: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        CircleControl(
+            systemImage: image,
+            diameter: 32,
+            active: active,
+            usesGlass: false,
+            showsDisc: false,
+            glyphSize: 15,
+            usesNativeInteraction: true,
+            label: label,
+            action: action
+        )
+    }
+
     private var playControl: some View {
         CircleControl(
             systemImage: engine.isPlaying ? "pause.fill" : "play.fill",
-            diameter: 44,
+            diameter: 40,
             emphasized: true,
             isBusy: engine.isBuffering,
             usesGlass: false,
             showsDisc: false,
-            glyphSize: 22,
+            glyphSize: 18,
             usesNativeInteraction: true,
             label: engine.isPlaying || engine.isBuffering ? "Pause" : "Play"
         ) {
