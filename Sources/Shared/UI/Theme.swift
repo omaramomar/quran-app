@@ -16,6 +16,11 @@ enum Theme {
     /// the reference page and keeps white tajweed ink from haloing.
     static let bgPrimary = Color(red: 24 / 255, green: 24 / 255, blue: 22 / 255)
 
+    /// A quiet neutral wash for Home: warm graphite at the top falling to a
+    /// near-black at the bottom. No decoration — just depth behind the cards.
+    static let homeBackgroundTop = Color(red: 0.135, green: 0.128, blue: 0.118)
+    static let homeBackgroundBottom = Color(red: 0.055, green: 0.055, blue: 0.052)
+
     /// Frosted-glass card tint, laid over `.ultraThinMaterial` so the card
     /// blurs what is behind it as well as being tinted.
     static let bgCard = Color(red: 28 / 255, green: 26 / 255, blue: 24 / 255, opacity: 0.72)

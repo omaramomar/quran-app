@@ -131,14 +131,15 @@ struct NowPlayingView: View {
     private func column(height: CGFloat, minimumHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             Spacer(minLength: Theme.spacingMd)
-            header
-            // A real minimum, not a flexible spacer: the transport belongs
-            // low on the screen, and the reading cards stay below the fold
-            // until the listener scrolls for them.
+            // A real minimum, not a flexible spacer: the scrubber and title
+            // belong low on the screen, with the surah name immediately above
+            // the transport.
             Spacer(minLength: max(Theme.spacingScreen, height * 0.35))
             scrubberBlock
+            header
+                .padding(.top, Theme.spacingSm)
             controls
-                .padding(.top, Theme.spacingSection)
+                .padding(.top, Theme.spacingSm)
             if let message = engine.errorMessage {
                 retryRow(message)
                     .padding(.top, Theme.spacingMd)
