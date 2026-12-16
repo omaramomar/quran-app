@@ -397,6 +397,24 @@ struct HomeView: View {
                     }
                 }
 
+                // What this progress belongs to: the active reciter and the
+                // surah the listener is on. Kept above the bar so the number
+                // is never anonymous.
+                HStack(spacing: Theme.spacingSm) {
+                    Text(env.loader.reciter(env.settings.reciterID)?.displayName
+                         ?? env.engine.currentReciter?.displayName ?? "")
+                        .font(Theme.cardSubtitle)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: Theme.spacingXs)
+                    Text((env.engine.currentSurah
+                          ?? env.loader.surah(env.settings.resumeChapter))?
+                         .nameSimple ?? "")
+                        .font(Theme.cardSubtitle)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+
                 progressBar(percent, isGoal: isGoal)
             }
         }
