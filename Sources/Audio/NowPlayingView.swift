@@ -143,7 +143,7 @@ struct NowPlayingView: View {
                 retryRow(message)
                     .padding(.top, Theme.spacingMd)
             }
-            Spacer(minLength: max(Theme.spacingScreen, height * 0.25))
+            Spacer(minLength: max(Theme.spacingScreen, height * 0.10))
             cards
         }
     }
