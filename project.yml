@@ -87,8 +87,8 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quran
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: "60.0"
-        CFBundleVersion: "60"
+        CFBundleShortVersionString: "61.0"
+        CFBundleVersion: "61"
         LSRequiresIPhoneOS: true
 
         # Spec 3.4: audio keeps playing when the screen locks, which is what
@@ -202,8 +202,8 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quran
         CFBundlePackageType: XPC!
-        CFBundleShortVersionString: "60.0"
-        CFBundleVersion: "60"
+        CFBundleShortVersionString: "61.0"
+        CFBundleVersion: "61"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 

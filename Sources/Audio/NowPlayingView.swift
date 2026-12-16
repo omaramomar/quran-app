@@ -143,7 +143,10 @@ struct NowPlayingView: View {
                 retryRow(message)
                     .padding(.top, Theme.spacingMd)
             }
-            Spacer(minLength: Theme.spacingMd)
+            // A fixed gap, not a Spacer: a flexible spacer absorbs the
+            // surplus height of the scroll column and pushes the cards
+            // down no matter what minimum is set.
+            Color.clear.frame(height: Theme.spacingMd)
             cards
         }
     }
