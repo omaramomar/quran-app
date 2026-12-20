@@ -212,6 +212,12 @@ fi
 
 # The surah cartouche and bismillah artwork. `Image(name)` resolves a bare
 # bundle image at the root, same as the font and the icon files.
+# The home-screen photograph. Loose at the bundle root because the parallax
+# background loads it by name at runtime.
+if [ -f "$ROOT/Resources/Assets.xcassets/HomeBackground/home-bg.jpg" ]; then
+    cp "$ROOT/Resources/Assets.xcassets/HomeBackground/home-bg.jpg" "$APP/home-bg.jpg"
+fi
+
 if [ -d "$ROOT/Resources/Assets.xcassets/MushafArtwork" ]; then
     cp "$ROOT"/Resources/Assets.xcassets/MushafArtwork/*.png "$APP/"
 fi
@@ -255,6 +261,7 @@ check_macho "$APPEX/QuranWidget" "widget binary"
 [ "$(stat -c%s "$APP/QuranData/segments.json")" -gt 1572864 ] || fail "segments.json suspiciously small"
 # The tajweed edition is the Mushaf's reason to exist. A missing file would
 # silently degrade every page to plain text, so it is a hard bundle failure.
+[ -f "$APP/home-bg.jpg" ]                || fail "missing home-bg.jpg"
 [ -f "$APP/QuranData/tajweed.json" ]     || fail "missing app tajweed.json"
 [ "$(stat -c%s "$APP/QuranData/tajweed.json")" -gt 2000000 ] || fail "tajweed.json suspiciously small"
 [ -f "$APP/UthmanicHafs1Ver18.ttf" ] || fail "missing UthmanicHafs1Ver18.ttf"

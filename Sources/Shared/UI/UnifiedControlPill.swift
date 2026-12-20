@@ -19,7 +19,6 @@ struct UnifiedControlPill: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var glassNamespace
-    @State private var expanded = false
 
     private static let selectionFeedback = UISelectionFeedbackGenerator()
     private static let transportFeedback = UIImpactFeedbackGenerator(style: .light)
@@ -50,7 +49,7 @@ struct UnifiedControlPill: View {
         }
         // Drive the layout/identity change as well as the button action.
         // Without this the surfaces snap even though withAnimation is used.
-        .animation(barAnimation, value: expanded)
+        .animation(barAnimation, value: env.barExpanded)
     }
 
     /// Exactly two surfaces, always. The leading circle and the long pill
@@ -60,14 +59,14 @@ struct UnifiedControlPill: View {
     private var bar: some View {
         HStack(spacing: Theme.spacingMd) {
             if showsNavigation {
-                if expanded { compactPlayer } else { homeControl }
-                if expanded { navigationPill } else { playerPill }
+                if env.barExpanded { compactPlayer } else { homeControl }
+                if env.barExpanded { navigationPill } else { playerPill }
             } else {
                 playerPill
             }
         }
         .padding(.horizontal, showsNavigation ? Theme.spacingXs : 0)
-        .animation(barAnimation, value: expanded)
+        .animation(barAnimation, value: env.barExpanded)
     }
 
     // MARK: - Home
@@ -76,7 +75,7 @@ struct UnifiedControlPill: View {
         Button {
             Self.selectionFeedback.selectionChanged()
             withAnimation(barAnimation) {
-                expanded.toggle()
+                env.barExpanded.toggle()
             }
         } label: {
             Image(systemName: AppEnvironment.Tab.home.systemImage)
@@ -92,7 +91,7 @@ struct UnifiedControlPill: View {
             namespace: glassNamespace,
             transition: .matchedGeometry
         )
-        .accessibilityLabel(expanded ? "Collapse navigation" : "Expand navigation")
+        .accessibilityLabel(env.barExpanded ? "Collapse navigation" : "Expand navigation")
         .accessibilityHint("Switches between the player and navigation bars")
     }
 
@@ -105,6 +104,10 @@ struct UnifiedControlPill: View {
             } label: {
                 HStack(spacing: Theme.spacingSm) {
                     thumbnail
+                    Image(systemName: "podcast")
+                        .font(.system(size: Theme.podcastIconSize, weight: .bold))
+                        .foregroundStyle(Theme.podcastPurple)
+                        .accessibilityHidden(true)
                     playerTitle
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,7 +148,7 @@ struct UnifiedControlPill: View {
         .onTapGesture(count: 2) {
             guard showsNavigation else { return }
             withAnimation(barAnimation) {
-                expanded.toggle()
+                env.barExpanded.toggle()
             }
         }
         .accessibilityHint("Double tap to expand navigation")
@@ -175,7 +178,7 @@ struct UnifiedControlPill: View {
     private var compactPlayer: some View {
         Button {
             withAnimation(barAnimation) {
-                expanded = false
+                env.barExpanded = false
             }
         } label: {
             Group {
@@ -340,7 +343,7 @@ private extension View {
             }()
             AnyView(
                 self
-                    .glassEffect(Glass.regular.interactive(), in: shape)
+                    .glassEffect(Glass.clear.interactive(), in: shape)
                     .glassEffectID(id, in: namespace)
                     .glassEffectTransition(systemTransition)
             )

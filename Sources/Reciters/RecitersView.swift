@@ -148,13 +148,6 @@ struct RecitersView: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity)
 
-            if let arabic = reciter.arabicName, !arabic.isEmpty {
-                Text(arabic)
-                    .font(Theme.cardSubtitle)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-            }
-
             Text(cellMeta(reciter))
                 .font(Theme.timestamp)
                 .foregroundStyle(Theme.textSecondary)

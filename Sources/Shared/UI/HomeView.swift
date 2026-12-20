@@ -41,20 +41,7 @@ struct HomeView: View {
         }
         .hideChromeOnScroll(env: env)
         .scrollIndicators(.hidden)
-        // A calm neutral wash, darker toward the bottom. No decorative
-        // shapes or effects — just a quiet surface for the cards.
-        .background(
-            LinearGradient(
-                colors: [
-                    Theme.homeBackgroundTop,
-                    Theme.homeBackgroundBottom,
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        )
-        .scrollContentBackground(.hidden)
+        .parallaxBackground()
         .navigationTitle("Home")
     }
 

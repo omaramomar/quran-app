@@ -16,10 +16,9 @@ enum Theme {
     /// the reference page and keeps white tajweed ink from haloing.
     static let bgPrimary = Color(red: 24 / 255, green: 24 / 255, blue: 22 / 255)
 
-    /// A quiet neutral wash for Home: warm graphite at the top falling to a
-    /// near-black at the bottom. No decoration — just depth behind the cards.
-    static let homeBackgroundTop = Color(red: 0.135, green: 0.128, blue: 0.118)
-    static let homeBackgroundBottom = Color(red: 0.055, green: 0.055, blue: 0.052)
+    /// Apple Podcasts' mark on the transport pill, tinted with its own colour.
+    static let podcastPurple = Color(red: 0.60, green: 0.30, blue: 0.95)
+    static let podcastIconSize: CGFloat = 14
 
     /// Frosted-glass card tint, laid over `.ultraThinMaterial` so the card
     /// blurs what is behind it as well as being tinted.
