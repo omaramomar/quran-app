@@ -583,32 +583,11 @@ struct HeroImage: View {
     /// Portrait files are centre-cropped: the card is square, and a 9:16
     /// portrait drawn into it would otherwise be letterboxed.
     static func lockScreenArtwork(reciterID: Int) -> UIImage {
-        // The app shows the square avatar masked into a circle. The media
-        // card must use the same asset and shape, not the full-bleed hero.
-        if let avatar = portrait(reciterID: reciterID, prefersHeroAsset: false) {
-            return circular(avatar)
-        }
-        if let portrait = portrait(reciterID: reciterID, prefersHeroAsset: true) {
-            return circular(portrait)
+        if let portrait = portrait(reciterID: reciterID, prefersHeroAsset: true)
+            ?? portrait(reciterID: reciterID, prefersHeroAsset: false) {
+            return square(portrait)
         }
         return gradientArtwork(reciterID: reciterID)
-    }
-
-    private static func circular(_ image: UIImage) -> UIImage {
-        let side = min(image.size.width, image.size.height)
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = image.scale
-        format.opaque = false
-        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        return UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
-            UIBezierPath(ovalIn: bounds).addClip()
-            image.draw(in: CGRect(
-                x: (side - image.size.width) / 2,
-                y: (side - image.size.height) / 2,
-                width: image.size.width,
-                height: image.size.height
-            ))
-        }
     }
 
     private static func square(_ image: UIImage) -> UIImage {
