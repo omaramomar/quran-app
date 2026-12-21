@@ -71,7 +71,9 @@ def add_row(version: int, checksum: str) -> None:
 def main() -> int:
     if len(sys.argv) < 2:
         raise SystemExit("usage: release.py <version> [ipa path]")
-    version = int(sys.argv[1])
+    version = sys.argv[1]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", version):
+        raise SystemExit(f"invalid version: {version}")
     source = Path(
         sys.argv[2]
         if len(sys.argv) > 2
@@ -86,7 +88,7 @@ def main() -> int:
     project = ROOT / "project.yml"
     text = project.read_text(encoding="utf-8")
     text = re.sub(r'(CFBundleShortVersionString: )"[0-9.]+"', rf'\1"{version}.0"', text)
-    text = re.sub(r'(CFBundleVersion: )"[0-9]+"', rf'\1"{version}"', text)
+    text = re.sub(r'(CFBundleVersion: )"[0-9.]+"', rf'\1"{version}"', text)
     project.write_text(text, encoding="utf-8")
 
     RELEASES.mkdir(exist_ok=True)

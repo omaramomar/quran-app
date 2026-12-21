@@ -213,7 +213,10 @@ struct SettingsView: View {
     private var appVersion: String {
         let raw = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
             as? String ?? "—"
-        let number = raw.split(separator: ".").first.map(String.init) ?? raw
+        let parts = raw.split(separator: ".").map(String.init)
+        let number = parts.last == "0" && parts.count > 1
+            ? parts.dropLast().joined(separator: ".")
+            : raw
         return "V\(number)"
     }
 }
