@@ -51,7 +51,7 @@ struct RecitersView: View {
         }
         .hideChromeOnScroll(env: env)
         .screenBackground()
-        .navigationTitle("Your Library")
+        .navigationTitle("Your Reciters")
         .navigationBarTitleDisplayMode(.large)
         // The spec's tab bar asks for a magnifier; this is the only screen
         // with a reciter list to search, so this is where it attaches.
@@ -177,13 +177,26 @@ struct RecitersView: View {
         }
 
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return base }
         // `displayName` is name plus style, so searching a bare name and
         // searching "name style" both hit without a second predicate.
-        return base.filter {
+        let matched = needle.isEmpty ? base : base.filter {
             $0.displayName.lowercased().contains(needle)
                 || ($0.arabicName?.contains(needle) ?? false)
         }
+        return pinnedFirst(matched)
+    }
+
+    /// Favourited reciters stay at the top; within each group the bundle's
+    /// order is preserved so the list never jumps when a heart is toggled.
+    private func pinnedFirst(_ items: [Reciter]) -> [Reciter] {
+        items.enumerated()
+            .sorted { left, right in
+                let leftPinned = isFavorite(left.element)
+                let rightPinned = isFavorite(right.element)
+                if leftPinned != rightPinned { return leftPinned }
+                return left.offset < right.offset
+            }
+            .map(\.element)
     }
 
     // MARK: - List
