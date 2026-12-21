@@ -87,7 +87,7 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quran
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: "84.1.0"
+        CFBundleShortVersionString: "84.2.0"
         CFBundleVersion: "84.1"
         LSRequiresIPhoneOS: true
 
@@ -202,7 +202,7 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quran
         CFBundlePackageType: XPC!
-        CFBundleShortVersionString: "84.1.0"
+        CFBundleShortVersionString: "84.2.0"
         CFBundleVersion: "84.1"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
