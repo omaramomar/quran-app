@@ -107,11 +107,12 @@ struct ReciterDetailView: View {
                 endPoint: .bottom
             )
 
-            Text(reciter.displayName)
-                .font(Theme.heroTitle)
+            Text(reciterID == 97 ? "Al Sheikh Yasser\nAl-dosari" : reciter.displayName)
+                .font(reciterID == 97 ? Theme.heroTitleLarge : Theme.heroTitle)
                 .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
+                .lineLimit(reciterID == 97 ? 2 : 1)
                 .minimumScaleFactor(0.7)
+                .multilineTextAlignment(.leading)
                 .padding(.horizontal, Theme.spacingScreen)
                 .padding(.bottom, Theme.spacingMd)
         }
