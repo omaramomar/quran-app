@@ -105,8 +105,13 @@ struct UnifiedControlPill: View {
             } label: {
                 Image(systemName: "podcast")
                     .font(.system(size: Theme.podcastIconSize, weight: .bold))
-                    .foregroundStyle(Theme.podcastPurple)
-                    .frame(width: 32, height: Theme.controlPillPlayerHeight)
+                    .foregroundStyle(.white)
+                    .frame(width: Theme.podcastBadgeSize,
+                           height: Theme.podcastBadgeSize)
+                    .background(
+                        Circle().fill(Theme.podcastPurple)
+                    )
+                    .frame(width: 36, height: Theme.controlPillPlayerHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
