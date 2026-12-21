@@ -31,6 +31,9 @@ public final class QuranBundleLoader: @unchecked Sendable {
 
     public let chapters: [Surah]
     public let reciters: [Reciter]
+    /// Ordered Al Shaarawy tafsir episodes. Kept out of `reciters` so the
+    /// Quran catalogue, tests and synced-text logic stay untouched.
+    public let podcastEpisodes: [PodcastEpisode]
 
     private let lock = NSLock()
     private let chapterByID: [Int: Surah]
@@ -85,6 +88,12 @@ public final class QuranBundleLoader: @unchecked Sendable {
         self.chapterByID = Dictionary(uniqueKeysWithValues: chapters.map { ($0.id, $0) })
         self.reciters = try QuranDataSource.reciters(from: read("reciters.json"))
         self.reciterByID = Dictionary(uniqueKeysWithValues: self.reciters.map { ($0.id, $0) })
+        if let podcastData = try? read("podcasts.json"),
+           let episodes = try? QuranDataSource.podcasts(from: podcastData) {
+            self.podcastEpisodes = episodes
+        } else {
+            self.podcastEpisodes = []
+        }
         self.versesByChapter = try QuranDataSource.verses(from: read("ayahs.json"))
         // Translation is decoded on first use: it is 0.8 MB that the app does
         // not need until Now Playing or Synced Text opens. Its presence is
@@ -114,6 +123,12 @@ public final class QuranBundleLoader: @unchecked Sendable {
 
     public func reciter(_ id: Int) -> Reciter? {
         reciterByID[id]
+    }
+
+    /// Title of a podcast episode played through the shared engine.
+    public func podcastTitle(reciter: Int, chapter: Int) -> String? {
+        guard reciter == 200 else { return nil }
+        return podcastEpisodes.first { $0.id == chapter }?.title
     }
 
     /// Ordered surah ids, for anything that must present 1...114 in mushaf

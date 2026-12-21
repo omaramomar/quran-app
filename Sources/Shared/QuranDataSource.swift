@@ -24,6 +24,10 @@ public enum QuranDataSource {
         try JSONDecoder().decode([Reciter].self, from: data)
     }
 
+    public static func podcasts(from data: Data) throws -> [PodcastEpisode] {
+        try PodcastCatalog.decode(data)
+    }
+
     public static func timings(from data: Data) throws -> SurahTimings {
         let file = try JSONDecoder().decode(TimingsFile.self, from: data)
         return SurahTimings(

@@ -33,6 +33,8 @@ final class PlaybackEngine: ObservableObject {
 
     @Published private(set) var reciterID: Int?
     @Published private(set) var chapter: Int?
+    /// Non-nil while the shared player is playing an Al Shaarawy episode.
+    @Published private(set) var podcastTitle: String?
     /// True only while the player is actually producing audio
     /// (`AVPlayer.timeControlStatus == .playing`), not when a play command has
     /// merely been issued. The transport icon is read from this, so it cannot
@@ -264,6 +266,7 @@ final class PlaybackEngine: ObservableObject {
         let timings = loader.timings(reciter: reciter, chapter: chapter)
         self.reciterID = reciter
         self.chapter = chapter
+        self.podcastTitle = loader.podcastTitle(reciter: reciter, chapter: chapter)
         self.errorMessage = nil
         self.ranges = timings?.ranges ?? []
         self.durationMs = timings?.durationMs ?? 0

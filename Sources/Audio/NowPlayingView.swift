@@ -264,11 +264,13 @@ struct NowPlayingView: View {
 
     private var header: some View {
         VStack(spacing: 4) {
-            Text(engine.currentSurah?.nameSimple ?? "")
+            Text(engine.podcastTitle ?? engine.currentSurah?.nameSimple ?? "")
                 .font(Theme.nowPlayingTitle)
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(2)
-            Text(engine.currentReciter?.displayName ?? "")
+            Text(engine.podcastTitle != nil
+                 ? "Sheikh Al Shaarawy"
+                 : (engine.currentReciter?.displayName ?? ""))
                 .font(Theme.nowPlayingReciter)
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(2)

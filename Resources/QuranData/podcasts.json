@@ -1,0 +1,479 @@
+[
+  {
+    "id": 1,
+    "title": "000 Intro",
+    "number": 1,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/000%20Intro.mp3",
+    "bytes": 28882854,
+    "duration_ms": 9515740,
+    "format": "mp3"
+  },
+  {
+    "id": 2,
+    "title": "001 Al-Fatihah",
+    "number": 2,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/001%20Al-Fatihah.mp3",
+    "bytes": 17655390,
+    "duration_ms": 5773250,
+    "format": "mp3"
+  },
+  {
+    "id": 3,
+    "title": "002 Al-Baqarah",
+    "number": 3,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/002%20Al-Baqarah.mp3",
+    "bytes": 677111167,
+    "duration_ms": 225591840,
+    "format": "mp3"
+  },
+  {
+    "id": 4,
+    "title": "003 Al-Imran",
+    "number": 4,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/003%20Al-Imran.mp3",
+    "bytes": 297393534,
+    "duration_ms": 99019300,
+    "format": "mp3"
+  },
+  {
+    "id": 5,
+    "title": "004 An-Nisa",
+    "number": 5,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/004%20An-Nisa.mp3",
+    "bytes": 432312966,
+    "duration_ms": 143992440,
+    "format": "mp3"
+  },
+  {
+    "id": 6,
+    "title": "005 Al-Maidah",
+    "number": 6,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/005%20Al-Maidah.mp3",
+    "bytes": 322416054,
+    "duration_ms": 107360140,
+    "format": "mp3"
+  },
+  {
+    "id": 7,
+    "title": "006 Al-Anam",
+    "number": 7,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/006%20Al-Anam.mp3",
+    "bytes": 348625278,
+    "duration_ms": 116096540,
+    "format": "mp3"
+  },
+  {
+    "id": 8,
+    "title": "007 Al-Araf",
+    "number": 8,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/007%20Al-Araf.mp3",
+    "bytes": 292214718,
+    "duration_ms": 97293020,
+    "format": "mp3"
+  },
+  {
+    "id": 9,
+    "title": "008 Al-Anfal",
+    "number": 9,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/008%20Al-Anfal.mp3",
+    "bytes": 108719478,
+    "duration_ms": 36127940,
+    "format": "mp3"
+  },
+  {
+    "id": 10,
+    "title": "009 At-Taubah",
+    "number": 10,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/009%20At-Taubah.mp3",
+    "bytes": 159928590,
+    "duration_ms": 53197630,
+    "format": "mp3"
+  },
+  {
+    "id": 11,
+    "title": "010 Yunus",
+    "number": 11,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/010%20Yunus.mp3",
+    "bytes": 257085126,
+    "duration_ms": 85583160,
+    "format": "mp3"
+  },
+  {
+    "id": 12,
+    "title": "011 Hud",
+    "number": 12,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/011%20Hud.mp3",
+    "bytes": 183860694,
+    "duration_ms": 61175020,
+    "format": "mp3"
+  },
+  {
+    "id": 13,
+    "title": "012 Yusuf",
+    "number": 13,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/012%20Yusuf.mp3",
+    "bytes": 105426342,
+    "duration_ms": 35030230,
+    "format": "mp3"
+  },
+  {
+    "id": 14,
+    "title": "013 Ar-Rad",
+    "number": 14,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/013%20Ar-Rad.mp3",
+    "bytes": 93330126,
+    "duration_ms": 30998160,
+    "format": "mp3"
+  },
+  {
+    "id": 15,
+    "title": "014 Ibrahim",
+    "number": 15,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/014%20Ibrahim.mp3",
+    "bytes": 89877150,
+    "duration_ms": 29847170,
+    "format": "mp3"
+  },
+  {
+    "id": 16,
+    "title": "015 Al-Hijr",
+    "number": 16,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/015%20Al-Hijr.mp3",
+    "bytes": 72823950,
+    "duration_ms": 24162770,
+    "format": "mp3"
+  },
+  {
+    "id": 17,
+    "title": "016 An-Nahl",
+    "number": 17,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/016%20An-Nahl.mp3",
+    "bytes": 198392310,
+    "duration_ms": 66018890,
+    "format": "mp3"
+  },
+  {
+    "id": 18,
+    "title": "017 Al-Isra",
+    "number": 18,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/017%20Al-Isra.mp3",
+    "bytes": 204336198,
+    "duration_ms": 68000180,
+    "format": "mp3"
+  },
+  {
+    "id": 19,
+    "title": "018 Al-Kahf",
+    "number": 19,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/018%20Al-Kahf.mp3",
+    "bytes": 80205318,
+    "duration_ms": 26623220,
+    "format": "mp3"
+  },
+  {
+    "id": 20,
+    "title": "019 Maryam",
+    "number": 20,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/019%20Maryam.mp3",
+    "bytes": 78032790,
+    "duration_ms": 25899050,
+    "format": "mp3"
+  },
+  {
+    "id": 21,
+    "title": "020 Ta-Ha",
+    "number": 21,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/020%20Ta-Ha.mp3",
+    "bytes": 115657686,
+    "duration_ms": 38440680,
+    "format": "mp3"
+  },
+  {
+    "id": 22,
+    "title": "021 Al-Anbiya",
+    "number": 22,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/021%20Al-Anbiya.mp3",
+    "bytes": 96379614,
+    "duration_ms": 32014660,
+    "format": "mp3"
+  },
+  {
+    "id": 23,
+    "title": "022 Al-Haj",
+    "number": 23,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/022%20Al-Haj.mp3",
+    "bytes": 111187494,
+    "duration_ms": 36950620,
+    "format": "mp3"
+  },
+  {
+    "id": 24,
+    "title": "023 Al-Muminen",
+    "number": 24,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/023%20Al-Muminen.mp3",
+    "bytes": 103992102,
+    "duration_ms": 34552150,
+    "format": "mp3"
+  },
+  {
+    "id": 25,
+    "title": "024 An-Nur",
+    "number": 25,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/024%20An-Nur.mp3",
+    "bytes": 80873622,
+    "duration_ms": 26845990,
+    "format": "mp3"
+  },
+  {
+    "id": 26,
+    "title": "025 Al-Furqan",
+    "number": 26,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/025%20Al-Furqan.mp3",
+    "bytes": 86256126,
+    "duration_ms": 28640160,
+    "format": "mp3"
+  },
+  {
+    "id": 27,
+    "title": "026 Ash-Shuara",
+    "number": 27,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/026%20Ash-Shuara.mp3",
+    "bytes": 84579534,
+    "duration_ms": 28081300,
+    "format": "mp3"
+  },
+  {
+    "id": 28,
+    "title": "027 An-Naml",
+    "number": 28,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/027%20An-Naml.mp3",
+    "bytes": 56618334,
+    "duration_ms": 18760900,
+    "format": "mp3"
+  },
+  {
+    "id": 29,
+    "title": "028 Al-Qasas",
+    "number": 29,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/028%20Al-Qasas.mp3",
+    "bytes": 92237382,
+    "duration_ms": 30633910,
+    "format": "mp3"
+  },
+  {
+    "id": 30,
+    "title": "029 Al-Ankabot",
+    "number": 30,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/029%20Al-Ankabot.mp3",
+    "bytes": 129686598,
+    "duration_ms": 43116980,
+    "format": "mp3"
+  },
+  {
+    "id": 31,
+    "title": "030 Ar-Rum",
+    "number": 31,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/030%20Ar-Rum.mp3",
+    "bytes": 154055718,
+    "duration_ms": 51240020,
+    "format": "mp3"
+  },
+  {
+    "id": 32,
+    "title": "031 Luqman",
+    "number": 32,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/031%20Luqman.mp3",
+    "bytes": 108338022,
+    "duration_ms": 36000790,
+    "format": "mp3"
+  },
+  {
+    "id": 33,
+    "title": "032 As-Sajdah",
+    "number": 33,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/032%20As-Sajdah.mp3",
+    "bytes": 51798942,
+    "duration_ms": 17154430,
+    "format": "mp3"
+  },
+  {
+    "id": 34,
+    "title": "033 Al-Ahzab",
+    "number": 34,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/033%20Al-Ahzab.mp3",
+    "bytes": 146526390,
+    "duration_ms": 48730250,
+    "format": "mp3"
+  },
+  {
+    "id": 35,
+    "title": "034 Saba",
+    "number": 35,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/034%20Saba.mp3",
+    "bytes": 90168894,
+    "duration_ms": 29944420,
+    "format": "mp3"
+  },
+  {
+    "id": 36,
+    "title": "035 Fatir",
+    "number": 36,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/035%20Fatir.mp3",
+    "bytes": 68977422,
+    "duration_ms": 22880590,
+    "format": "mp3"
+  },
+  {
+    "id": 37,
+    "title": "036 Ya-Sen",
+    "number": 37,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/036%20Ya-Sen.mp3",
+    "bytes": 86263254,
+    "duration_ms": 28642540,
+    "format": "mp3"
+  },
+  {
+    "id": 38,
+    "title": "037 As-Saffat",
+    "number": 38,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/037%20As-Saffat.mp3",
+    "bytes": 65097846,
+    "duration_ms": 21587400,
+    "format": "mp3"
+  },
+  {
+    "id": 39,
+    "title": "038 Sad",
+    "number": 39,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/038%20Sad.mp3",
+    "bytes": 60883470,
+    "duration_ms": 20182610,
+    "format": "mp3"
+  },
+  {
+    "id": 40,
+    "title": "039 Az-Zumar",
+    "number": 40,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/039%20Az-Zumar.mp3",
+    "bytes": 107089542,
+    "duration_ms": 35584630,
+    "format": "mp3"
+  },
+  {
+    "id": 41,
+    "title": "040 Ghafir",
+    "number": 41,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/040%20Ghafir.mp3",
+    "bytes": 77724558,
+    "duration_ms": 25796300,
+    "format": "mp3"
+  },
+  {
+    "id": 42,
+    "title": "041 Fussilat",
+    "number": 42,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/041%20Fussilat.mp3",
+    "bytes": 83325654,
+    "duration_ms": 27663340,
+    "format": "mp3"
+  },
+  {
+    "id": 43,
+    "title": "042 Ash-Shura",
+    "number": 43,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/042%20Ash-Shura.mp3",
+    "bytes": 77598630,
+    "duration_ms": 25754330,
+    "format": "mp3"
+  },
+  {
+    "id": 44,
+    "title": "043 Az-Zukhruf",
+    "number": 44,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/043%20Az-Zukhruf.mp3",
+    "bytes": 61144614,
+    "duration_ms": 20269660,
+    "format": "mp3"
+  },
+  {
+    "id": 45,
+    "title": "044 Ad-Dukhan",
+    "number": 45,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/044%20Ad-Dukhan.mp3",
+    "bytes": 56733894,
+    "duration_ms": 18799420,
+    "format": "mp3"
+  },
+  {
+    "id": 46,
+    "title": "045 Al-Jathiya",
+    "number": 46,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/045%20Al-Jathiya.mp3",
+    "bytes": 29340558,
+    "duration_ms": 9668300,
+    "format": "mp3"
+  },
+  {
+    "id": 47,
+    "title": "046 Al-Ahqaf",
+    "number": 47,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/046%20Al-Ahqaf.mp3",
+    "bytes": 61881606,
+    "duration_ms": 20515320,
+    "format": "mp3"
+  },
+  {
+    "id": 48,
+    "title": "047 Muhammad",
+    "number": 48,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/047%20Muhammad.mp3",
+    "bytes": 44624286,
+    "duration_ms": 14762880,
+    "format": "mp3"
+  },
+  {
+    "id": 49,
+    "title": "048 Al-Fath",
+    "number": 49,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/048%20Al-Fath.mp3",
+    "bytes": 31360158,
+    "duration_ms": 10341500,
+    "format": "mp3"
+  },
+  {
+    "id": 50,
+    "title": "049 Al-Hujurat",
+    "number": 50,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/049%20Al-Hujurat.mp3",
+    "bytes": 28966230,
+    "duration_ms": 9543530,
+    "format": "mp3"
+  },
+  {
+    "id": 51,
+    "title": "050 Qaf",
+    "number": 51,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/050%20Qaf.mp3",
+    "bytes": 41117310,
+    "duration_ms": 13593890,
+    "format": "mp3"
+  },
+  {
+    "id": 52,
+    "title": "051 To 060",
+    "number": 52,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/051%20To%20060.mp3",
+    "bytes": 249214518,
+    "duration_ms": 82959620,
+    "format": "mp3"
+  },
+  {
+    "id": 53,
+    "title": "061 To 114",
+    "number": 53,
+    "audio_url": "https://archive.org/download/tafsir-alquran-alshaaarawi/061%20To%20114.mp3",
+    "bytes": 282440070,
+    "duration_ms": 94034810,
+    "format": "mp3"
+  }
+]

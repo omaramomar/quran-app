@@ -14,6 +14,7 @@ let coreSources = [
     "QuranDataSource.swift",
     "Settings.swift",
     "SurahSearch.swift",
+    "PodcastCatalog.swift",
     "Tajweed.swift",
     "TimeFormat.swift",
     "TimingLookup.swift",
