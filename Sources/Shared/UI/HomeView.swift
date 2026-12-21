@@ -344,7 +344,10 @@ struct HomeView: View {
     private var cellBackground: some View {
         RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
             .fill(.ultraThinMaterial)
-            .overlay(Theme.bgCard)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(Theme.bgCard)
+            )
     }
 
     // MARK: - Khatma progress

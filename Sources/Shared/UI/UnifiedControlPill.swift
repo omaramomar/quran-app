@@ -210,6 +210,19 @@ struct UnifiedControlPill: View {
 
     private var navigationPill: some View {
         HStack(spacing: 0) {
+            NavigationLink(value: Route.podcasts) {
+                Image(systemName: "podcast")
+                    .font(.system(size: Theme.navIconSize, weight: .bold))
+                    .foregroundStyle(Theme.podcastPurple)
+                    .frame(
+                        width: Theme.controlDiameter,
+                        height: Theme.controlPillPlayerHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Al Shaarawy podcasts")
+
             ForEach(trailingTabs, id: \.self) { tab in
                 navigationItem(tab)
             }
