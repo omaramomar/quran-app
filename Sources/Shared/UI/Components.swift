@@ -389,10 +389,13 @@ private struct ChromeScrollModifier: ViewModifier {
                 lastOffset = offset
                 if offset <= 0 {
                     env.chromeHidden = false
+                    env.noteInteraction()
                 } else if delta > 2 {
                     env.chromeHidden = true
+                    env.cancelIdleHide()
                 } else if delta < -2 {
                     env.chromeHidden = false
+                    env.noteInteraction()
                 }
             }
     }

@@ -72,22 +72,27 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $env.tab) {
-            tabRoot(.home, hidesBottomBar: env.chromeHidden) { HomeView(env: env) }
-            tabRoot(.reciters, hidesBottomBar: env.chromeHidden) { RecitersView(env: env) }
+            tabRoot(.home, hidesBottomBar: env.chromeHidden || env.pillHidden) { HomeView(env: env) }
+            tabRoot(.reciters, hidesBottomBar: env.chromeHidden || env.pillHidden) { RecitersView(env: env) }
             // The Mushaf always opens at the first surah in the canonical data.
             // A saved reading position is still recorded, but reopening the app
             // must never look as though the Quran begins at Al-Baqarah.
-            tabRoot(.mushaf, hidesBottomBar: env.chromeHidden) {
+            tabRoot(.mushaf, hidesBottomBar: env.chromeHidden || env.pillHidden) {
                 MushafReaderView(
                     env: env,
                     chapter: env.loader.chapters.first?.id ?? 1,
                     chromeHidden: $env.chromeHidden
                 )
             }
-            tabRoot(.podcasts, hidesBottomBar: env.chromeHidden) { PodcastListView(env: env) }
-            tabRoot(.settings, hidesBottomBar: env.chromeHidden) { SettingsView(env: env) }
+            tabRoot(.podcasts, hidesBottomBar: env.chromeHidden || env.pillHidden) { PodcastListView(env: env) }
+            tabRoot(.settings, hidesBottomBar: env.chromeHidden || env.pillHidden) { SettingsView(env: env) }
         }
         .tint(Theme.accent)
+        .task { @MainActor [weak env] in
+            guard let env else { return }
+            TouchMonitor.shared.install { env.noteInteraction() }
+            env.noteInteraction()
+        }
         // The overlay is the modal surface while it is up: the tabs behind it
         // must not be reachable by VoiceOver. Applied before `.overlay` so it
         // hides the tabs, not the player drawn on top.

@@ -54,6 +54,9 @@ final class AppEnvironment: ObservableObject {
     /// Shared chrome visibility: a double tap or a downward scroll hides the
     /// bottom bar and the top controls on every screen.
     @Published var chromeHidden = false
+    /// Auto-hide state for the bottom pill. Kept separate from `chromeHidden`
+    /// so the top controls are not taken away when the user simply pauses.
+    @Published var pillHidden = false
     /// Bottom-bar configuration, owned here so switching tabs never resets
     /// whether the player is long or the navigation pill is long.
     @Published var barExpanded = false
@@ -80,6 +83,28 @@ final class AppEnvironment: ObservableObject {
     /// Fails only when the bundled dataset cannot be read, which the CI build
     /// refuses to package. `QuranApp` turns the failure into a readable
     /// error screen rather than a half-built shell of tabs.
+    /// How long the app stays still before the bottom pill hides.
+    private static let idleHideDelay: UInt64 = 5_000_000_000
+
+    private var idleHideTask: Task<Void, Never>?
+
+    /// Show the pill and restart the idle countdown. Called on any tap and on
+    /// upward scrolling.
+    func noteInteraction() {
+        pillHidden = false
+        idleHideTask?.cancel()
+        idleHideTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.idleHideDelay)
+            guard !Task.isCancelled else { return }
+            self?.pillHidden = true
+        }
+    }
+
+    func cancelIdleHide() {
+        idleHideTask?.cancel()
+        idleHideTask = nil
+    }
+
     init() throws {
         let loader = try QuranBundleLoader(bundle: .main)
         let settingsURL = Storage.settingsURL
