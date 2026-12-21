@@ -31,7 +31,6 @@ struct HomeView: View {
                 }
                 timedListeningCard
                 allSurahsEntry
-                podcastEntry
                 popularReciters
                 recentlyListened
                 khatmaCard
@@ -40,7 +39,6 @@ struct HomeView: View {
             .padding(.top, Theme.spacingSection)
             .padding(.bottom, Theme.spacingSection)
         }
-        .hideChromeOnScroll(env: env)
         .scrollIndicators(.hidden)
         .parallaxBackground()
         .navigationTitle("Home")
@@ -225,14 +223,6 @@ struct HomeView: View {
             PillLabel(title: "All surahs",
                       systemImage: "list.number",
                       trailingText: "114")
-        }
-    }
-
-    private var podcastEntry: some View {
-        NavigationLink(value: Route.podcasts) {
-            PillLabel(title: "Al Shaarawy",
-                      systemImage: "podcast",
-                      trailingText: "\(env.loader.podcastEpisodes.count)")
         }
     }
 

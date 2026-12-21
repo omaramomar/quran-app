@@ -70,6 +70,10 @@ final class MushafTextSlice: @unchecked Sendable {
     /// Page that ended just above this slice — the number printed at the foot
     /// of the page, between the two hairlines.
     let previousPageNumber: Int?
+    /// Surah this page belongs to, for verse actions.
+    let chapter: Int
+    /// Paragraph offsets where each ayah starts, for mapping a pressed word.
+    let verseStarts: [Int]
 
     init(
         index: Int,
@@ -80,7 +84,9 @@ final class MushafTextSlice: @unchecked Sendable {
         colorBase: Int,
         source: NSAttributedString,
         pageNumber: Int,
-        previousPageNumber: Int?
+        previousPageNumber: Int?,
+        chapter: Int,
+        verseStarts: [Int]
     ) {
         self.index = index
         self.lines = lines
@@ -91,6 +97,8 @@ final class MushafTextSlice: @unchecked Sendable {
         self.source = source
         self.pageNumber = pageNumber
         self.previousPageNumber = previousPageNumber
+        self.chapter = chapter
+        self.verseStarts = verseStarts
     }
 }
 
@@ -116,6 +124,7 @@ enum MushafTextLayout {
         maxPageHeight: CGFloat,
         showsTajweed: Bool,
         showsAyahNumbers: Bool = true,
+        chapter: Int = 1,
         alignment: NSTextAlignment = .right,
         pageNumbers: [Int]? = nil
     ) -> [MushafTextSlice] {
@@ -330,7 +339,9 @@ enum MushafTextLayout {
                     colorBase: start,
                     source: text,
                     pageNumber: pageOfSlice[pageIndex],
-                    previousPageNumber: pageIndex > 0 ? pageOfSlice[pageIndex - 1] : nil
+                    previousPageNumber: pageIndex > 0 ? pageOfSlice[pageIndex - 1] : nil,
+                    chapter: chapter,
+                    verseStarts: ink.verseStarts
                 )
             )
         }
@@ -651,13 +662,41 @@ private struct MushafInk {
 /// re-wrap, clip, or centre them differently from their neighbours.
 struct MushafTextSliceView: UIViewRepresentable {
     let slice: MushafTextSlice
+    var onVerse: ((Int) -> Void)? = nil
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> MushafTextSliceUIView {
-        MushafTextSliceUIView(slice: slice)
+        let view = MushafTextSliceUIView(slice: slice)
+        let coordinator = context.coordinator
+        view.onVerse = { ayah in coordinator.select(ayah) }
+        let press = UILongPressGestureRecognizer(
+            target: coordinator, action: #selector(Coordinator.longPress(_:))
+        )
+        press.minimumPressDuration = 0.45
+        view.addGestureRecognizer(press)
+        return view
     }
 
     func updateUIView(_ uiView: MushafTextSliceUIView, context: Context) {
         uiView.slice = slice
+        let coordinator = context.coordinator
+        uiView.onVerse = { ayah in coordinator.select(ayah) }
+    }
+
+    final class Coordinator {
+        var parent: MushafTextSliceView
+        init(_ parent: MushafTextSliceView) { self.parent = parent }
+
+        func select(_ ayah: Int) { parent.onVerse?(ayah) }
+
+        @objc func longPress(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began,
+                  let view = gesture.view as? MushafTextSliceUIView,
+                  let ayah = view.verse(at: gesture.location(in: view))
+            else { return }
+            select(ayah)
+        }
     }
 
     /// The page is exactly as tall as the lines it holds. Reporting the height
@@ -673,6 +712,50 @@ struct MushafTextSliceView: UIViewRepresentable {
 }
 
 final class MushafTextSliceUIView: UIView {
+    var onVerse: ((Int) -> Void)?
+
+    /// Maps a point in the page to the ayah under it, using the same word
+    /// geometry the renderer uses — no new text layout and no approximate
+    /// character mapping.
+    func verse(at point: CGPoint) -> Int? {
+        guard let slice else { return nil }
+        var nearest: (ayah: Int, distance: CGFloat)?
+        for line in slice.lines {
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            var leading: CGFloat = 0
+            CTLineGetTypographicBounds(line.line, &ascent, &descent, &leading)
+            for word in line.words {
+                let width = CGFloat(
+                    CTLineGetTypographicBounds(word.line, nil, nil, nil)
+                )
+                let rect = CGRect(
+                    x: word.x,
+                    y: line.baseline - ascent,
+                    width: width,
+                    height: ascent + descent
+                )
+                if rect.contains(point) { return ayah(for: word.start) }
+                let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+                let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+                let distance = hypot(dx, dy)
+                if distance < (nearest?.distance ?? .greatestFiniteMagnitude) {
+                    nearest = (ayah(for: word.start), distance)
+                }
+            }
+        }
+        return nearest?.ayah
+    }
+
+    private func ayah(for start: Int) -> Int {
+        guard let slice, !slice.verseStarts.isEmpty else { return 1 }
+        var found = 1
+        for (index, location) in slice.verseStarts.enumerated() where location <= start {
+            found = index + 1
+        }
+        return found
+    }
+
     var slice: MushafTextSlice? {
         didSet {
             guard slice !== oldValue else { return }

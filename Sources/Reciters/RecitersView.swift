@@ -33,6 +33,7 @@ struct RecitersView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.spacingMd) {
+                podcastEntry
                 segmented
                 if visibleReciters.isEmpty {
                     emptyState
@@ -56,6 +57,16 @@ struct RecitersView: View {
             // the list icon lives here because this tab is where browsing
             // the catalogue starts.
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    downloadEverything()
+                } label: {
+                    Image(systemName: "arrow.down.to.line")
+                        .imageScale(.large)
+                        .foregroundStyle(Theme.accent)
+                }
+                .accessibilityLabel("Download all reciters and Al Shaarawy")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.allSurahs) {
                     Image(systemName: "list.number")
                         .imageScale(.large)
@@ -63,6 +74,40 @@ struct RecitersView: View {
                 }
                 .accessibilityLabel("All surahs")
             }
+        }
+    }
+
+    private var podcastEntry: some View {
+        NavigationLink(value: Route.podcasts) {
+            GlassCard {
+                HStack(spacing: Theme.spacingMd) {
+                    Image(systemName: "podcast")
+                        .font(.system(size: Theme.cardIconSize, weight: .bold))
+                        .foregroundStyle(Theme.podcastPurple)
+                        .frame(width: 26, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Al Shaarawy")
+                            .font(Theme.cardTitle)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("Podcast · \(env.loader.podcastEpisodes.count) episodes")
+                            .font(Theme.cardSubtitle)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func downloadEverything() {
+        for reciter in env.loader.reciters {
+            env.downloads.enqueueAll(reciter: reciter.id)
+        }
+        for episode in env.loader.podcastEpisodes {
+            env.downloads.enqueue(reciter: 200, chapter: episode.id)
         }
     }
 

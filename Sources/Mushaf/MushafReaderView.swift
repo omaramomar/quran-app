@@ -37,6 +37,7 @@ struct MushafReaderView: View {
     @State private var showsLegend = false
     @State private var showsSearch = false
     @State private var showsBookmarks = false
+    @State private var selectedAyah: Int?
     @ObservedObject private var bookmarks = BookmarkStore.shared
     @State private var rows: [MushafRow] = []
     @State private var loadedChapters: [Int] = []
@@ -124,6 +125,12 @@ struct MushafReaderView: View {
                 goTo(chapter: chapter)
             }
         }
+        .sheet(isPresented: Binding(
+            get: { selectedAyah != nil },
+            set: { if !$0 { selectedAyah = nil } }
+        )) {
+            verseActions
+        }
         .sheet(isPresented: $showsBookmarks) {
             BookmarkSheet(chapters: env.loader.chapters) { chapter in
                 goTo(chapter: chapter)
@@ -194,6 +201,67 @@ struct MushafReaderView: View {
 
     private var atMaximumSize: Bool {
         env.settings.mushafTextSize >= SettingsStore.maximumMushafTextSize
+    }
+
+    private var verseActions: some View {
+        Group {
+            if let ayah = selectedAyah {
+                NavigationStack {
+                    VStack(alignment: .leading, spacing: Theme.spacingSection) {
+                        Text("Verse \(ayah)")
+                            .font(Theme.cardTitle)
+                            .foregroundStyle(Theme.textPrimary)
+                        if let text = verseTranslation(ayah) {
+                            Text(text)
+                                .font(Theme.translation)
+                                .foregroundStyle(Theme.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("No translation is bundled for this verse.")
+                                .font(Theme.cardSubtitle)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        Button {
+                            listenToVerse(ayah)
+                            selectedAyah = nil
+                        } label: {
+                            PillLabel(title: "Listen to this verse",
+                                      systemImage: "play.fill")
+                        }
+                        .buttonStyle(.plain)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Theme.spacingScreen)
+                    .padding(.top, Theme.spacingSm)
+                    .background(Theme.bgPrimary)
+                    .navigationTitle("Verse options")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { selectedAyah = nil }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationBackground(Theme.bgPrimary)
+            }
+        }
+    }
+
+    private func verseTranslation(_ ayah: Int) -> String? {
+        let lines = env.loader.translation(chapter: currentChapter)
+        guard lines.indices.contains(ayah - 1) else { return nil }
+        return lines[ayah - 1]
+    }
+
+    private func listenToVerse(_ ayah: Int) {
+        let reciter = env.settings.reciterID
+        var start = 0
+        if let timings = env.loader.timings(reciter: reciter, chapter: currentChapter),
+           timings.ranges.indices.contains(ayah - 1),
+           let first = timings.ranges[ayah - 1].first {
+            start = first
+        }
+        env.play(chapter: currentChapter, reciter: reciter, atMs: start)
     }
 
     private var moreMenu: some View {
@@ -323,7 +391,9 @@ struct MushafReaderView: View {
                     }
                     .padding(.vertical, Theme.spacingSm)
                 }
-                MushafTextSliceView(slice: slice)
+                MushafTextSliceView(slice: slice) { ayah in
+                    selectedAyah = ayah
+                }
             }
 
         case .meaningHeader:
@@ -540,6 +610,7 @@ struct MushafReaderView: View {
                     maxPageHeight: 400,
                     showsTajweed: showsTajweed,
                     showsAyahNumbers: false,
+                    chapter: chapterID,
                     alignment: .center
                 ).first
             }()
@@ -572,6 +643,7 @@ struct MushafReaderView: View {
                 // reader only places the finished line, so RTL order, joins,
                 // tashkeel and ayah markers are untouched. Justification is
                 // never requested — it reordered these lines on device.
+                chapter: chapterID,
                 alignment: .center,
                 pageNumbers: pageNumbers
             )
