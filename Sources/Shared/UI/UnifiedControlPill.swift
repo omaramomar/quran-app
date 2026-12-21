@@ -239,7 +239,11 @@ struct UnifiedControlPill: View {
         } label: {
             Image(systemName: tab.systemImage)
                 .font(.system(size: Theme.navIconSize, weight: .medium))
-                .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
+                .foregroundStyle(
+                    tab == .podcasts
+                        ? Theme.podcastPurple
+                        : (isSelected ? Theme.textPrimary : Theme.textSecondary)
+                )
                 .frame(width: Theme.controlDiameter, height: Theme.controlPillPlayerHeight)
                 .contentShape(Rectangle())
         }

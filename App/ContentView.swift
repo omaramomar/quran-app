@@ -10,7 +10,6 @@ import UIKit
 enum Route: Hashable {
     case reciterDetail(Int)
     case allSurahs
-    case podcasts
     case activity
 }
 
@@ -85,6 +84,7 @@ struct ContentView: View {
                     chromeHidden: $env.chromeHidden
                 )
             }
+            tabRoot(.podcasts, hidesBottomBar: env.chromeHidden) { PodcastListView(env: env) }
             tabRoot(.settings, hidesBottomBar: env.chromeHidden) { SettingsView(env: env) }
         }
         .tint(Theme.accent)
@@ -341,8 +341,6 @@ struct ContentView: View {
                         ReciterDetailView(env: env, reciterID: id)
                     case .allSurahs:
                         AllSurahsView(env: env)
-                    case .podcasts:
-                        PodcastListView(env: env)
                     case .activity:
                         ActivityView(env: env)
                     }
