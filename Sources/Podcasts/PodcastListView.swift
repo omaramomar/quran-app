@@ -15,6 +15,10 @@ struct PodcastListView: View {
         List {
             Section {
                 HStack(spacing: Theme.spacingMd) {
+                    Image(systemName: "podcast")
+                        .font(.system(size: Theme.podcastHeroSize, weight: .bold))
+                        .foregroundStyle(Theme.podcastPurple)
+                        .frame(width: 44, alignment: .center)
                     HeroImage(reciterID: podcastReciterID)
                         .frame(width: 64, height: 64)
                         .clipShape(Circle())

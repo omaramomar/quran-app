@@ -19,6 +19,7 @@ enum Theme {
     /// Apple Podcasts' mark on the transport pill, tinted with its own colour.
     static let podcastPurple = Color(red: 0.60, green: 0.30, blue: 0.95)
     static let podcastIconSize: CGFloat = 14
+    static let podcastHeroSize: CGFloat = 34
 
     /// Frosted-glass card tint, laid over `.ultraThinMaterial` so the card
     /// blurs what is behind it as well as being tinted.

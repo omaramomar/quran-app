@@ -100,14 +100,23 @@ struct UnifiedControlPill: View {
     private var playerPill: some View {
         HStack(spacing: 0) {
             Button {
+                Self.selectionFeedback.selectionChanged()
+                env.tab = .podcasts
+            } label: {
+                Image(systemName: "podcast")
+                    .font(.system(size: Theme.podcastIconSize, weight: .bold))
+                    .foregroundStyle(Theme.podcastPurple)
+                    .frame(width: 32, height: Theme.controlPillPlayerHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Podcasts")
+
+            Button {
                 env.openNowPlaying()
             } label: {
                 HStack(spacing: Theme.spacingSm) {
                     thumbnail
-                    Image(systemName: "podcast")
-                        .font(.system(size: Theme.podcastIconSize, weight: .bold))
-                        .foregroundStyle(Theme.podcastPurple)
-                        .accessibilityHidden(true)
                     playerTitle
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
