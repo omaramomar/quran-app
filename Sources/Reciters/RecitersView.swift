@@ -177,8 +177,6 @@ struct RecitersView: View {
         }
 
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        // `displayName` is name plus style, so searching a bare name and
-        // searching "name style" both hit without a second predicate.
         let matched = needle.isEmpty ? base : base.filter {
             $0.displayName.lowercased().contains(needle)
                 || ($0.arabicName?.contains(needle) ?? false)
@@ -227,15 +225,16 @@ struct RecitersView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if isFavorite(reciter) {
                     Image(systemName: "pin.fill")
-                        .font(.system(size: Theme.cardIconSize, weight: .bold))
+                        .font(.system(size: Theme.pinIconSize, weight: .bold))
                         .foregroundStyle(Theme.pinnedGreen)
-                        .accessibilityLabel("Favorite")
+                        .accessibilityLabel("Pinned")
                 }
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .accessibilityHint("Opens this reciter's surahs")
+        .pinLongPress(reciter, env: env)
+        .accessibilityHint("Opens this reciter's surahs. Long press to pin or unpin.")
     }
 
     // MARK: - Grid
@@ -245,6 +244,7 @@ struct RecitersView: View {
             ForEach(visibleReciters, id: \.id) { reciter in
                 NavigationLink(value: Route.reciterDetail(reciter.id)) {
                     cell(reciter)
+                        .pinLongPress(reciter, env: env)
                 }
                 .buttonStyle(.plain)
             }

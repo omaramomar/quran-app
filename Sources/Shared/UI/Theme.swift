@@ -25,6 +25,7 @@ enum Theme {
     static let reciterListAvatar: CGFloat = 68
     static let reciterRowName = Font.system(size: 18, weight: .regular)
     static let pinnedGreen = Color(red: 0.13, green: 0.84, blue: 0.36)
+    static let pinIconSize: CGFloat = 12
     static let podcastBadgeSize: CGFloat = 28
 
     /// Frosted-glass card tint, laid over `.ultraThinMaterial` so the card
