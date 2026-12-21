@@ -70,23 +70,36 @@ struct ReciterDetailView: View {
     /// the screen's own background so there is no seam below the hero.
     private func hero(_ reciter: Reciter) -> some View {
         ZStack(alignment: .bottomLeading) {
-            ZStack {
-                HeroImage(reciterID: reciterID, prefersHeroAsset: true)
-                    .blur(radius: 24)
-                    .scaleEffect(1.25)
-                HeroImage(
-                    reciterID: reciterID,
-                    prefersHeroAsset: true,
-                    fitInside: true
-                )
+            Group {
+                if reciterID == 97 {
+                    // The owner supplied this exact photograph: show it as-is,
+                    // uncropped, at its own aspect ratio.
+                    HeroImage(
+                        reciterID: reciterID,
+                        prefersHeroAsset: true,
+                        originalAspect: true
+                    )
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ZStack {
+                        HeroImage(reciterID: reciterID, prefersHeroAsset: true)
+                            .blur(radius: 24)
+                            .scaleEffect(1.25)
+                        HeroImage(
+                            reciterID: reciterID,
+                            prefersHeroAsset: true,
+                            fitInside: true
+                        )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 280)
+                }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 280)
-                // Dissolved on every edge, not just the bottom: the portrait
-                // reads as a shape emerging from the dark rather than a
-                // cropped rectangle pasted onto it. The bottom fade still
-                // does the heavier work of carrying the type.
-                .heroDissolve(horizontal: 0.12, vertical: 0.10)
+            // Dissolved on every edge, not just the bottom: the portrait
+            // reads as a shape emerging from the dark rather than a
+            // cropped rectangle pasted onto it. The bottom fade still
+            // does the heavier work of carrying the type.
+            .heroDissolve(horizontal: 0.12, vertical: 0.10)
 
             LinearGradient(
                 colors: [Theme.bgPrimary.opacity(0), Theme.bgPrimary],

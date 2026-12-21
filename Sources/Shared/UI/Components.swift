@@ -518,6 +518,10 @@ struct HeroImage: View {
     /// fill. Used by the reciter header when the source is a portrait.
     var fitInside = false
 
+    /// Displays the source file at its exact aspect ratio, uncropped. Used
+    /// when the owner supplies a specific photograph for a reciter.
+    var originalAspect = false
+
     /// Dark, earthy, low-saturation pairs. Deliberately no purple and no
     /// blue-purple gradient (spec §5.1); these read as "brown, moss, coffee,
     /// clay" against true black rather than as a brand colour.
@@ -538,7 +542,12 @@ struct HeroImage: View {
     var body: some View {
         if let photo {
             Group {
-                if fitInside {
+                if originalAspect {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFit()
+                        .aspectRatio(photo.size, contentMode: .fit)
+                } else if fitInside {
                     Image(uiImage: photo)
                         .resizable()
                         .scaledToFit()
