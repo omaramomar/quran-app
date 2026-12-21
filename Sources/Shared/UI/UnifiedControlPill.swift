@@ -100,21 +100,6 @@ struct UnifiedControlPill: View {
     private var playerPill: some View {
         HStack(spacing: 0) {
             Button {
-                Self.selectionFeedback.selectionChanged()
-                env.tab = .podcasts
-            } label: {
-                PodcastMark(
-                    font: .system(size: Theme.navIconSize, weight: .medium),
-                    color: Theme.textPrimary
-                )
-                .frame(width: Theme.controlDiameter,
-                       height: Theme.controlPillPlayerHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Podcasts")
-
-            Button {
                 env.openNowPlaying()
             } label: {
                 HStack(spacing: Theme.spacingSm) {
