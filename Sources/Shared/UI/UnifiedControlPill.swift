@@ -103,14 +103,7 @@ struct UnifiedControlPill: View {
                 Self.selectionFeedback.selectionChanged()
                 env.tab = .podcasts
             } label: {
-                Image(systemName: "podcast")
-                    .font(.system(size: Theme.podcastIconSize, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: Theme.podcastBadgeSize,
-                           height: Theme.podcastBadgeSize)
-                    .background(
-                        Circle().fill(Theme.podcastPurple)
-                    )
+                PodcastMark(size: Theme.podcastBadgeSize)
                     .frame(width: 36, height: Theme.controlPillPlayerHeight)
                     .contentShape(Rectangle())
             }
@@ -251,15 +244,19 @@ struct UnifiedControlPill: View {
             Self.selectionFeedback.selectionChanged()
             env.tab = tab
         } label: {
-            Image(systemName: tab.systemImage)
-                .font(.system(size: Theme.navIconSize, weight: .medium))
-                .foregroundStyle(
-                    tab == .podcasts
-                        ? Theme.podcastPurple
-                        : (isSelected ? Theme.textPrimary : Theme.textSecondary)
-                )
-                .frame(width: Theme.controlDiameter, height: Theme.controlPillPlayerHeight)
-                .contentShape(Rectangle())
+            Group {
+                if tab == .podcasts {
+                    PodcastMark(size: Theme.navIconSize)
+                } else {
+                    Image(systemName: tab.systemImage)
+                        .font(.system(size: Theme.navIconSize, weight: .medium))
+                        .foregroundStyle(
+                            isSelected ? Theme.textPrimary : Theme.textSecondary
+                        )
+                }
+            }
+            .frame(width: Theme.controlDiameter, height: Theme.controlPillPlayerHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
