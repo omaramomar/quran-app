@@ -70,9 +70,18 @@ struct ReciterDetailView: View {
     /// the screen's own background so there is no seam below the hero.
     private func hero(_ reciter: Reciter) -> some View {
         ZStack(alignment: .bottomLeading) {
-            HeroImage(reciterID: reciterID)
-                .frame(maxWidth: .infinity)
-                .frame(height: 280)
+            ZStack {
+                HeroImage(reciterID: reciterID, prefersHeroAsset: true)
+                    .blur(radius: 24)
+                    .scaleEffect(1.25)
+                HeroImage(
+                    reciterID: reciterID,
+                    prefersHeroAsset: true,
+                    fitInside: true
+                )
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 280)
                 // Dissolved on every edge, not just the bottom: the portrait
                 // reads as a shape emerging from the dark rather than a
                 // cropped rectangle pasted onto it. The bottom fade still

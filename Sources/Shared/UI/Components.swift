@@ -514,6 +514,10 @@ struct HeroImage: View {
     /// mini-player and the list rows must keep the avatar.
     var prefersHeroAsset: Bool = false
 
+    /// Shows the whole photograph inside its frame instead of cropping it to
+    /// fill. Used by the reciter header when the source is a portrait.
+    var fitInside = false
+
     /// Dark, earthy, low-saturation pairs. Deliberately no purple and no
     /// blue-purple gradient (spec §5.1); these read as "brown, moss, coffee,
     /// clay" against true black rather than as a brand colour.
@@ -533,9 +537,17 @@ struct HeroImage: View {
 
     var body: some View {
         if let photo {
-            Image(uiImage: photo)
-                .resizable()
-                .scaledToFill()
+            Group {
+                if fitInside {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
         } else {
             LinearGradient(
                 colors: [pair.top, pair.bottom],
