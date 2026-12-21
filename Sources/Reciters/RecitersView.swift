@@ -22,6 +22,7 @@ struct RecitersView: View {
     @State private var filter: Filter = .all
     @State private var query = ""
     @State private var isGrid = false
+    @State private var pinnedSheetReciter: Reciter?
 
     /// Three fixed columns rather than an adaptive count: the reference grid
     /// is three avatars wide, and a fixed count keeps the circles from
@@ -56,6 +57,14 @@ struct RecitersView: View {
         // The spec's tab bar asks for a magnifier; this is the only screen
         // with a reciter list to search, so this is where it attaches.
         .searchable(text: $query, prompt: "Search reciters")
+        .sheet(isPresented: Binding(
+            get: { pinnedSheetReciter != nil },
+            set: { if !$0 { pinnedSheetReciter = nil } }
+        )) {
+            if let reciter = pinnedSheetReciter {
+                pinSheet(reciter)
+            }
+        }
         .toolbar {
             // All Surahs is a declared `Route` with nothing else to push it;
             // the list icon lives here because this tab is where browsing
@@ -160,6 +169,66 @@ struct RecitersView: View {
         env.settings.favoriteReciterIDs.contains(reciter.id)
     }
 
+    // MARK: - Pin sheet
+
+    private func pinSheet(_ reciter: Reciter) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.spacingMd) {
+                HeroImage(reciterID: reciter.id)
+                    .frame(width: 64, height: 64)
+                    .clipShape(Circle())
+                Text(reciter.displayName)
+                    .font(Theme.reciterRowName)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                Spacer(minLength: Theme.spacingSm)
+            }
+            .padding(.horizontal, Theme.spacingScreen)
+            .padding(.top, Theme.spacingMd)
+            .padding(.bottom, Theme.spacingMd)
+
+            Rectangle()
+                .fill(Theme.hairline)
+                .frame(height: 1)
+
+            Button {
+                togglePin(reciter)
+                pinnedSheetReciter = nil
+            } label: {
+                HStack(spacing: Theme.spacingMd) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: Theme.cardIconSize, weight: .bold))
+                        .foregroundStyle(Theme.pinnedGreen)
+                    Text(isFavorite(reciter) ? "Unpin artist" : "Pin artist")
+                        .font(Theme.cardTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Theme.spacingScreen)
+                .padding(.vertical, Theme.spacingMd)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(.ultraThinMaterial)
+    }
+
+    private func togglePin(_ reciter: Reciter) {
+        let ids = env.settings.favoriteReciterIDs
+        env.update { settings in
+            if ids.contains(reciter.id) {
+                settings.favoriteReciterIDs = ids.filter { $0 != reciter.id }
+            } else {
+                settings.favoriteReciterIDs = ids + [reciter.id]
+            }
+        }
+    }
+
     // MARK: - Data
 
     private var visibleReciters: [Reciter] {
@@ -233,7 +302,7 @@ struct RecitersView: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .pinLongPress(reciter, env: env)
+        .reciterLongPress { pinnedSheetReciter = reciter }
         .accessibilityHint("Opens this reciter's surahs. Long press to pin or unpin.")
     }
 
@@ -244,7 +313,7 @@ struct RecitersView: View {
             ForEach(visibleReciters, id: \.id) { reciter in
                 NavigationLink(value: Route.reciterDetail(reciter.id)) {
                     cell(reciter)
-                        .pinLongPress(reciter, env: env)
+                        .reciterLongPress { pinnedSheetReciter = reciter }
                 }
                 .buttonStyle(.plain)
             }

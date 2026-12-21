@@ -887,32 +887,18 @@ struct SearchEmptyState: View {
 
 // MARK: - Pin interaction
 
-private struct PinLongPress: ViewModifier {
-    let reciter: Reciter
-    let toggle: () -> Void
+private struct ReciterLongPress: ViewModifier {
+    let action: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .onLongPressGesture(minimumDuration: 0.5, perform: toggle)
+            .onLongPressGesture(minimumDuration: 0.5, perform: action)
     }
 }
 
 extension View {
-    @ViewBuilder
-    func pinLongPress(_ reciter: Reciter, env: AppEnvironment) -> some View {
-        modifier(PinLongPress(
-            reciter: reciter,
-            toggle: {
-                let ids = env.settings.favoriteReciterIDs
-                env.update { settings in
-                    if ids.contains(reciter.id) {
-                        settings.favoriteReciterIDs = ids.filter { $0 != reciter.id }
-                    } else {
-                        settings.favoriteReciterIDs = ids + [reciter.id]
-                    }
-                }
-            }
-        ))
+    func reciterLongPress(_ action: @escaping () -> Void) -> some View {
+        modifier(ReciterLongPress(action: action))
     }
 }
 
