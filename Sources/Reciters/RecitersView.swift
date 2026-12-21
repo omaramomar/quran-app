@@ -21,6 +21,7 @@ struct RecitersView: View {
 
     @State private var filter: Filter = .all
     @State private var query = ""
+    @State private var isGrid = false
 
     /// Three fixed columns rather than an adaptive count: the reference grid
     /// is three avatars wide, and a fixed count keeps the circles from
@@ -32,22 +33,26 @@ struct RecitersView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: Theme.spacingMd) {
-                segmented
+            VStack(alignment: .leading, spacing: Theme.spacingMd) {
+                libraryHeader
                 if visibleReciters.isEmpty {
                     emptyState
                         .padding(.top, Theme.spacingSection)
-                } else {
+                } else if isGrid {
                     grid
+                } else {
+                    list
                 }
             }
             .padding(.horizontal, Theme.spacingScreen)
             .padding(.top, Theme.spacingSm)
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, Theme.spacingSection)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .hideChromeOnScroll(env: env)
         .screenBackground()
-        .navigationTitle("Reciters")
+        .navigationTitle("Your Library")
+        .navigationBarTitleDisplayMode(.large)
         // The spec's tab bar asks for a magnifier; this is the only screen
         // with a reciter list to search, so this is where it attaches.
         .searchable(text: $query, prompt: "Search reciters")
@@ -59,7 +64,7 @@ struct RecitersView: View {
                 Button {
                     downloadEverything()
                 } label: {
-                    Image(systemName: "arrow.down.to.line")
+                    Image(systemName: "arrow.down.to.line.circle")
                         .imageScale(.large)
                         .foregroundStyle(Theme.accent)
                 }
@@ -67,7 +72,7 @@ struct RecitersView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.allSurahs) {
-                    Image(systemName: "list.number")
+                    Image(systemName: "plus")
                         .imageScale(.large)
                         .foregroundStyle(Theme.accent)
                 }
@@ -85,30 +90,74 @@ struct RecitersView: View {
         }
     }
 
-    // MARK: - Filter
+    // MARK: - Library header
 
-    private var segmented: some View {
-        Picker("Filter", selection: $filter) {
-            Text("All").tag(Filter.all)
-            Text("Favorites \(favoriteCount)").tag(Filter.favorites)
-            Text("Downloaded \(downloadedReciterCount)").tag(Filter.downloaded)
+    /// The compact "Recents" row: the left control changes the active filter,
+    /// the right one switches between the list and the compact grid.
+    private var libraryHeader: some View {
+        HStack(spacing: Theme.spacingSm) {
+            Menu {
+                ForEach(Filter.allCases, id: \.self) { item in
+                    Button {
+                        filter = item
+                    } label: {
+                        Label(filterLabel(item), systemImage: item == filter ? "checkmark" : "")
+                    }
+                }
+            } label: {
+                HStack(spacing: Theme.spacingSm) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(filterTitle)
+                        .font(Theme.cardTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: Theme.spacingSm)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { isGrid.toggle() }
+            } label: {
+                Image(systemName: isGrid ? "list.bullet" : "square.grid.2x2")
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isGrid ? "List view" : "Grid view")
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .accessibilityLabel("Filter")
+        .padding(.top, Theme.spacingSm)
+    }
+
+    private var filterTitle: String {
+        switch filter {
+        case .all: return "Recents"
+        case .favorites: return "Favorites"
+        case .downloaded: return "Downloaded"
+        }
+    }
+
+    private func filterLabel(_ item: Filter) -> String {
+        switch item {
+        case .all: return "Recents"
+        case .favorites: return "Favorites \(favoriteCount)"
+        case .downloaded: return "Downloaded \(downloadedReciterCount)"
+        }
     }
 
     private var favoriteCount: Int {
         env.settings.favoriteReciterIDs.count
     }
 
-    /// A reciter counts as downloaded once at least one of their surahs is
-    /// on the device — the segment promises "Downloaded", so it must not
-    /// count queued or failed attempts.
+    /// A reciter counts as downloaded once at least one surah is on device.
     private var downloadedReciterCount: Int {
         env.loader.reciters.filter {
             !env.downloads.downloadedChapters(reciter: $0.id).isEmpty
         }.count
+    }
+
+    private func isFavorite(_ reciter: Reciter) -> Bool {
+        env.settings.favoriteReciterIDs.contains(reciter.id)
     }
 
     // MARK: - Data
@@ -135,6 +184,45 @@ struct RecitersView: View {
             $0.displayName.lowercased().contains(needle)
                 || ($0.arabicName?.contains(needle) ?? false)
         }
+    }
+
+    // MARK: - List
+
+    private var list: some View {
+        LazyVStack(spacing: Theme.spacingMd) {
+            ForEach(visibleReciters, id: \.id) { reciter in
+                NavigationLink(value: Route.reciterDetail(reciter.id)) {
+                    listRow(reciter)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, Theme.spacingSm)
+    }
+
+    private func listRow(_ reciter: Reciter) -> some View {
+        HStack(spacing: Theme.spacingMd) {
+            HeroImage(reciterID: reciter.id)
+                .frame(width: Theme.reciterListAvatar,
+                       height: Theme.reciterListAvatar)
+                .clipShape(Circle())
+            VStack(alignment: .leading, spacing: Theme.spacingXs) {
+                Text(reciter.displayName)
+                    .font(Theme.reciterRowName)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isFavorite(reciter) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: Theme.cardIconSize, weight: .bold))
+                        .foregroundStyle(Theme.pinnedGreen)
+                        .accessibilityLabel("Favorite")
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityHint("Opens this reciter's surahs")
     }
 
     // MARK: - Grid
