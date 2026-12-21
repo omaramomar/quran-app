@@ -103,8 +103,12 @@ struct UnifiedControlPill: View {
                 Self.selectionFeedback.selectionChanged()
                 env.tab = .podcasts
             } label: {
-                PodcastMark(size: Theme.podcastBadgeSize)
-                    .frame(width: 36, height: Theme.controlPillPlayerHeight)
+                PodcastMark(
+                    font: .system(size: Theme.navIconSize, weight: .medium),
+                    color: Theme.textPrimary
+                )
+                .frame(width: Theme.controlDiameter,
+                       height: Theme.controlPillPlayerHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -245,15 +249,11 @@ struct UnifiedControlPill: View {
             env.tab = tab
         } label: {
             Group {
-                if tab == .podcasts {
-                    PodcastMark(size: Theme.navIconSize)
-                } else {
-                    Image(systemName: tab.systemImage)
-                        .font(.system(size: Theme.navIconSize, weight: .medium))
-                        .foregroundStyle(
-                            isSelected ? Theme.textPrimary : Theme.textSecondary
-                        )
-                }
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: Theme.navIconSize, weight: .medium))
+                    .foregroundStyle(
+                        isSelected ? Theme.textPrimary : Theme.textSecondary
+                    )
             }
             .frame(width: Theme.controlDiameter, height: Theme.controlPillPlayerHeight)
             .contentShape(Rectangle())

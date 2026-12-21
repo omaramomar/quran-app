@@ -1,26 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// A bundled Podcasts mark. `Image(systemName: "podcast")` rendered blank on
-/// the owner's device, so the mark is shipped as a real image instead of an
-/// SF Symbol.
+/// A plain filled SF Symbol, matching the other tab icons. No Apple logo and
+/// no decorative purple badge.
 struct PodcastMark: View {
-    let size: CGFloat
+    let font: Font
+    var color: Color = Theme.textPrimary
 
     var body: some View {
-        Group {
-            if let path = Bundle.main.path(
-                forResource: "podcast-mark", ofType: "png"
-            ), let image = UIImage(contentsOfFile: path) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-            } else {
-                Image(systemName: "podcast")
-                    .foregroundStyle(Theme.podcastPurple)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        Image(systemName: "radio.fill")
+            .font(font)
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
     }
 }
