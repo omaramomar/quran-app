@@ -1,5 +1,6 @@
 import QuranCore
 import SwiftUI
+import UIKit
 
 /// Reciter detail (spec §4): a full-bleed hero, the `Full Mushaf` pill built
 /// from this reciter's real totals, and the numbered surah list — every row
@@ -24,6 +25,31 @@ struct ReciterDetailView: View {
     private var chapters: [Surah] { env.loader.chapters }
 
     var body: some View {
+        scrollBody
+            .hideChromeOnScroll(env: env)
+            .screenBackground()
+            .toolbar(.hidden, for: .navigationBar)
+            .overlay(alignment: .topLeading) {
+                CircleControl(systemImage: "chevron.left", label: "Back") {
+                    dismiss()
+                }
+                .padding(.horizontal, Theme.spacingScreen)
+                .padding(.top, Theme.spacingSm + (reciterID == 97 ? topSafeAreaInset : 0))
+            }
+    }
+
+    @ViewBuilder
+    private var scrollBody: some View {
+        if reciterID == 97 {
+            // The hero runs to the very top so the photo meets the bezel
+            // flush; the back chevron adds the status-bar inset back.
+            scrollContent.ignoresSafeArea(edges: .top)
+        } else {
+            scrollContent
+        }
+    }
+
+    private var scrollContent: some View {
         ScrollView {
             if let reciter {
                 detail(reciter)
@@ -39,16 +65,14 @@ struct ReciterDetailView: View {
                 .padding(.top, Theme.spacingSection)
             }
         }
-        .hideChromeOnScroll(env: env)
-        .screenBackground()
-        .toolbar(.hidden, for: .navigationBar)
-        .overlay(alignment: .topLeading) {
-            CircleControl(systemImage: "chevron.left", label: "Back") {
-                dismiss()
-            }
-            .padding(.horizontal, Theme.spacingScreen)
-            .padding(.top, Theme.spacingSm)
-        }
+    }
+
+    private var topSafeAreaInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .safeAreaInsets.top ?? 0
     }
 
     // MARK: - Detail
@@ -86,13 +110,17 @@ struct ReciterDetailView: View {
                 )
                 .frame(width: width, height: photoHeight)
                 .overlay(
-                    // Only the lower photo darkens slightly so the white
-                    // title's upper half stays readable over the robe.
+                    // The lower photo melts into the black behind the title
+                    // so the handover from photograph to Surahs section is a
+                    // soft fade instead of a hard seam, while the white name
+                    // keeps its contrast.
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .clear, location: 0.60),
-                            .init(color: Theme.bgPrimary.opacity(0.55), location: 1),
+                            .init(color: .clear, location: 0.50),
+                            .init(color: Theme.bgPrimary.opacity(0.25), location: 0.65),
+                            .init(color: Theme.bgPrimary.opacity(0.72), location: 0.74),
+                            .init(color: Theme.bgPrimary, location: 0.80),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -114,7 +142,7 @@ struct ReciterDetailView: View {
             Color.clear
                 .frame(width: width, height: 0)
                 .overlay(
-                    Text("Al Sheikh Yasser\nAl-dosari")
+                    Text(reciter.displayName.replacingOccurrences(of: " ", with: "\n"))
                         .font(Theme.heroTitleLarge)
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
