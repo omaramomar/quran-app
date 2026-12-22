@@ -92,18 +92,21 @@ struct NowPlayingView: View {
 
     // MARK: - Column
 
-    /// Header, artwork and control card. The single spacer absorbs the
-    /// surplus height on tall phones above the artwork, so the card stays
-    /// anchored at the bottom and sits a fixed beat under the artwork;
-    /// everything collapses to its minimum on short phones.
+    /// Header, artwork and control card. The two equal spacers share the
+    /// surplus height on tall phones above and below the artwork-and-card
+    /// group, so the group stays centred in the space between the header and
+    /// the bottom inset instead of pooling into one gap; the card itself sits
+    /// a fixed beat under the artwork. Everything collapses to its minimum on
+    /// short phones.
     private var column: some View {
         VStack(spacing: 0) {
             dateHeader
                 .padding(.top, Theme.spacingSection)
-            Spacer(minLength: Theme.spacingSection)
+            Spacer(minLength: Theme.spacingMd)
             NowPlayingArtwork(reciterID: engine.reciterID ?? 0)
             playerCard
                 .padding(.top, Theme.spacingSection)
+            Spacer(minLength: Theme.spacingMd)
         }
     }
 
