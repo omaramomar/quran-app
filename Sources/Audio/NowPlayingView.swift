@@ -235,11 +235,33 @@ struct NowPlayingView: View {
                 }
             }
             HStack {
+                sleepTimerButton
                 Spacer(minLength: 0)
                 AudioRouteButton()
             }
         }
         .frame(height: Theme.nowPlayingControlHeight)
+    }
+
+    /// Mirrors the audio-route glyph across the transport row: sleep timer is
+    /// now one tap away instead of living only in the card's long-press menu.
+    /// Same 44pt hit area and 20pt glyph weight as the route button; the
+    /// glyph turns solid white while a timer is armed.
+    private var sleepTimerButton: some View {
+        Menu {
+            sleepMenuContent
+        } label: {
+            Image(systemName: "timer")
+                .font(.system(size: Theme.nowPlayingRouteGlyphSize, weight: .medium))
+                .foregroundStyle(
+                    engine.sleepRemainingMs != nil
+                        ? Theme.textPrimary
+                        : Theme.nowPlayingRouteGlyph
+                )
+                .frame(width: Theme.nowPlayingControlHit, height: Theme.nowPlayingControlHit)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Sleep timer")
     }
 
     private func skipButton(
@@ -365,23 +387,28 @@ struct NowPlayingView: View {
     /// without leaving the player is the point; the values are not redefined
     /// here, because a second copy would eventually drift.
     private var sleepMenu: some View {
-        Menu("Sleep timer") {
-            ForEach(PlaybackRules.sleepDurations) { option in
-                Button {
-                    env.startSleep(minutes: option.minutes)
-                } label: {
-                    if isSleepArmed(minutes: option.minutes) {
-                        Label(option.label, systemImage: "checkmark")
-                    } else {
-                        Text(option.label)
-                    }
+        Menu("Sleep timer") { sleepMenuContent }
+    }
+
+    /// Shared between the long-press menu and the transport-row button so
+    /// the two entry points can never drift apart.
+    @ViewBuilder
+    private var sleepMenuContent: some View {
+        ForEach(PlaybackRules.sleepDurations) { option in
+            Button {
+                env.startSleep(minutes: option.minutes)
+            } label: {
+                if isSleepArmed(minutes: option.minutes) {
+                    Label(option.label, systemImage: "checkmark")
+                } else {
+                    Text(option.label)
                 }
             }
-            if engine.sleepRemainingMs != nil {
-                Divider()
-                Button("Cancel timer", role: .destructive) {
-                    env.cancelSleep()
-                }
+        }
+        if engine.sleepRemainingMs != nil {
+            Divider()
+            Button("Cancel timer", role: .destructive) {
+                env.cancelSleep()
             }
         }
     }
