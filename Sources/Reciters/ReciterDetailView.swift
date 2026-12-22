@@ -34,13 +34,13 @@ struct ReciterDetailView: View {
                     dismiss()
                 }
                 .padding(.horizontal, Theme.spacingScreen)
-                .padding(.top, Theme.spacingSm + (reciterID == 97 ? topSafeAreaInset : 0))
+                .padding(.top, Theme.spacingSm + (usesPortraitHero ? topSafeAreaInset : 0))
             }
     }
 
     @ViewBuilder
     private var scrollBody: some View {
-        if reciterID == 97 {
+        if usesPortraitHero {
             // The hero runs to the very top so the photo meets the bezel
             // flush; the back chevron adds the status-bar inset back.
             scrollContent.ignoresSafeArea(edges: .top)
@@ -77,29 +77,36 @@ struct ReciterDetailView: View {
 
     // MARK: - Detail
 
+    /// Reciters whose supplied photograph is the full-width 4:5 portrait:
+    /// Yasser Al-Dosari (97) and Al-Minshawi (9). Both share the exact same
+    /// treatment — flush-to-bezel uncropped photo, seam title, widened avatar.
+    private var usesPortraitHero: Bool {
+        reciterID == 97 || reciterID == 9
+    }
+
     /// The supplied 4:5 photo's own width-to-height ratio, read from the
     /// bundled asset so the frame matches the pixels exactly.
-    private var yasserPhotoRatio: CGFloat {
-        let size = HeroImage.portrait(reciterID: 97, prefersHeroAsset: true)?.size
+    private var portraitPhotoRatio: CGFloat {
+        let size = HeroImage.portrait(reciterID: reciterID, prefersHeroAsset: true)?.size
         return (size?.width ?? 895) / (size?.height ?? 1120)
     }
 
     @ViewBuilder
     private func detail(_ reciter: Reciter) -> some View {
-        if reciterID == 97 {
-            yasserDetail(reciter)
+        if usesPortraitHero {
+            portraitDetail(reciter)
         } else {
             standardDetail(reciter)
         }
     }
 
-    /// Yasser's supplied photo fills the width uncropped at its natural
+    /// A supplied portrait photo fills the width uncropped at its natural
     /// height. The black Surahs section rises over the bottom 20% of the
     /// photo without touching its width, and the two-line bold name is
     /// centred on that seam so half sits on the photo and half on black.
-    private func yasserDetail(_ reciter: Reciter) -> some View {
+    private func portraitDetail(_ reciter: Reciter) -> some View {
         let width = UIScreen.main.bounds.width
-        let photoHeight = width / yasserPhotoRatio
+        let photoHeight = width / portraitPhotoRatio
         let overlap = photoHeight * 0.20
         // How much of the bold name dips past the seam into the black
         // section; the rest of it stays on the photograph above.
@@ -155,7 +162,7 @@ struct ReciterDetailView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         // The anchor has zero height; without this the text
-                        // is proposed 0pt tall and truncates to "Yasser…".
+                        // is proposed 0pt tall and truncates the name.
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, Theme.spacingScreen),
                     alignment: .bottomLeading
