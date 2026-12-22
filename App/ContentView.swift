@@ -136,34 +136,31 @@ struct ContentView: View {
                 Color.clear
                     .contentShape(Rectangle())
 
-                HeroImage(
-                    reciterID: env.engine.reciterID ?? 0,
-                    prefersHeroAsset: true
-                )
-                .frame(width: target.width, height: target.height)
-                .clipShape(
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                )
-                .position(x: target.midX, y: target.midY)
+                // The blurred photograph the player sits on grows out of the
+                // pill's frame to fill the screen.
+                NowPlayingBackdrop(reciterID: env.engine.reciterID ?? 0)
+                    .equatable()
+                    .frame(width: target.width, height: target.height)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    )
+                    .position(x: target.midX, y: target.midY)
 
-                // The vignette and the player, clipped to the same growing
-                // shape. They start fading in only when the portrait is
-                // nearly full, so the mask never visibly crops a control.
-                ZStack {
-                    NowPlayingHeroVignette()
-                    NowPlayingView(env: env, showsHero: false)
-                        .frame(width: safe.width, height: safe.height)
-                        .position(x: safe.midX, y: safe.midY)
-                }
-                .mask {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .frame(width: target.width, height: target.height)
-                        .position(x: target.midX, y: target.midY)
-                }
-                .opacity(nowPlayingContentVisible ? 1 : 0)
-                // During the opening the player is invisible; taps must land
-                // on the blocker, not on an unseen Close button.
-                .allowsHitTesting(nowPlayingContentVisible)
+                // The player, clipped to the same growing shape. It starts
+                // fading in only when the backdrop is nearly full, so the
+                // mask never visibly crops a control.
+                NowPlayingView(env: env, showsHero: false)
+                    .frame(width: safe.width, height: safe.height)
+                    .position(x: safe.midX, y: safe.midY)
+                    .mask {
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .frame(width: target.width, height: target.height)
+                            .position(x: target.midX, y: target.midY)
+                    }
+                    .opacity(nowPlayingContentVisible ? 1 : 0)
+                    // During the opening the player is invisible; taps must
+                    // land on the blocker, not on unseen controls.
+                    .allowsHitTesting(nowPlayingContentVisible)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

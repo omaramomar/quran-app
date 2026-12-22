@@ -497,9 +497,9 @@ struct DualWeightScrubber: View {
 ///
 /// A bundled `reciters/{id}.jpg` is used when present; otherwise a dark
 /// gradient derived from the reciter id plus an eight-point geometric motif.
-/// `NowPlayingHero` lays the vignette over this either way, so dropping real
-/// photographs in later changes no layout — this is the shipping design, not
-/// a placeholder.
+/// `NowPlayingBackdrop` and `NowPlayingArtwork` layer over this either way, so
+/// dropping real photographs in later changes no layout — this is the
+/// shipping design, not a placeholder.
 struct HeroImage: View {
     let reciterID: Int
 
@@ -788,58 +788,177 @@ extension View {
     }
 }
 
-/// The hero used at full size in Now Playing.
+// MARK: - Now Playing surfaces (V85 reference design)
+
+/// Warm, blurred photograph behind the full-screen player.
 ///
-/// This is the one place the 9:16 `_hero` portrait is used: at 393×852 the
-/// square avatar has to be magnified ~2.2× to fill the screen and is cropped
-/// to a vertical slice, while the portrait asset is composed for this frame
-/// (head and shoulders, headroom above) and only loses the outer fifth.
-///
-/// The vignette is a literal reading of spec §5.1's `hero.vignette`
-/// `#000000 → #241A12` across the bottom half: the photo darkens to true
-/// black, then warms into `#241A12` at the bottom edge. That final brown is
-/// the whole point of the token — it is why the glass cards read as *tinted*
-/// rather than grey (spec §5.1, §6). Landing on black would make them grey.
-///
-/// The top stop exists for a reason the token list did not anticipate: every
-/// bundled portrait is shot on a mid-grey studio backdrop (mean luminance
-/// ≈ 120/255), which is far too bright for white nav glyphs and a white
-/// title. Without the scrim the close button is white-on-light-grey and is
-/// effectively invisible — the "there is no way out" report. It costs the top
-/// third of the portrait a little depth, which is why it stops at 0.40 where
-/// the original clear region began.
-struct NowPlayingHero: View {
+/// Built from the same portrait the artwork uses, heavily blurred and
+/// darkened top-to-bottom. `Equatable` so the playback ticks that re-evaluate
+/// the player do not ask SwiftUI to rebuild the blur for the same reciter.
+struct NowPlayingBackdrop: View, Equatable {
     let reciterID: Int
 
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.reciterID == rhs.reciterID
+    }
+
     var body: some View {
-        ZStack(alignment: .bottom) {
-            HeroImage(reciterID: reciterID, prefersHeroAsset: true)
-            NowPlayingHeroVignette()
+        GeometryReader { proxy in
+            ZStack {
+                HeroImage(reciterID: reciterID, prefersHeroAsset: true)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+                    .saturation(0.72)
+                    .scaleEffect(1.25)
+                    .blur(radius: 42, opaque: true)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.36), location: 0),
+                        .init(color: Color.black.opacity(0.46), location: 0.40),
+                        .init(color: Color.black.opacity(0.62), location: 0.74),
+                        .init(color: Color.black.opacity(0.70), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
         }
-        .clipped()
+        .background(Theme.bgPrimary)
     }
 }
 
-/// The gradient that makes the top of the portrait legible and fades it into
-/// the black control area.
+/// The large rounded-square artwork on Now Playing.
 ///
-/// Split out of `NowPlayingHero` so the Now Playing presentation can animate
-/// the portrait and the vignette as separate layers while still drawing the
-/// exact same stops the hero does. Kept here, next to the hero, so the two
-/// cannot drift.
-struct NowPlayingHeroVignette: View {
+/// Same asset policy as the hero and the lock-screen card: the reciter's
+/// portrait centre-cropped to a square, never a stretched thumbnail.
+struct NowPlayingArtwork: View {
+    let reciterID: Int
+
     var body: some View {
-        LinearGradient(
-            stops: [
-                .init(color: .black.opacity(0.58), location: 0),
-                .init(color: .black.opacity(0.22), location: 0.18),
-                .init(color: .clear, location: 0.40),
-                .init(color: Theme.bgPrimary, location: 0.66),
-                .init(color: Theme.heroVignette, location: 1),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                HeroImage(reciterID: reciterID, prefersHeroAsset: true)
+            }
+            .clipShape(
+                RoundedRectangle(cornerRadius: Theme.nowPlayingArtworkRadius, style: .continuous)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// The frosted light control card below the artwork.
+struct NowPlayingCard<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.nowPlayingCardInset)
+            .padding(.vertical, Theme.nowPlayingCardPadding)
+            .background { surface }
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.nowPlayingCardRadius, style: .continuous)
+                    .strokeBorder(Theme.nowPlayingCardStroke, lineWidth: 1)
+            )
+            .clipShape(
+                RoundedRectangle(cornerRadius: Theme.nowPlayingCardRadius, style: .continuous)
+            )
+    }
+
+    /// iOS 26 uses real Liquid Glass; iOS 17–25 keeps the frosted material
+    /// with the same light tint, so the card reads the same either way.
+    @ViewBuilder
+    private var surface: some View {
+        if #available(iOS 26, *) {
+            RoundedRectangle(cornerRadius: Theme.nowPlayingCardRadius, style: .continuous)
+                .fill(Theme.nowPlayingCardTint)
+                .appGlass(cornerRadius: Theme.nowPlayingCardRadius)
+        } else {
+            RoundedRectangle(cornerRadius: Theme.nowPlayingCardRadius, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(Theme.nowPlayingCardTint)
+        }
+    }
+}
+
+/// Thin, capsule-ended track used by the seek bar and the system volume row.
+///
+/// Dragging updates the local thumb at display rate and reports every value
+/// through `onChange`; `onCommit` fires once at the end. The two differ on
+/// purpose: seeking waits for the commit while volume follows the finger.
+struct ThinSlider: View {
+    let value: Double
+    var isEnabled = true
+    let label: String
+    var onChange: ((Double) -> Void)?
+    var onCommit: ((Double) -> Void)?
+
+    @State private var isDragging = false
+    @State private var dragValue: Double = 0
+
+    private var shown: Double {
+        min(max(isDragging ? dragValue : value, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let fill = width * CGFloat(shown)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.nowPlayingTrackRemaining)
+                    .frame(height: Theme.nowPlayingTrackHeight)
+                Capsule()
+                    .fill(Theme.nowPlayingTrackFill)
+                    .frame(
+                        width: shown > 0 ? max(fill, Theme.nowPlayingTrackHeight) : 0,
+                        height: Theme.nowPlayingTrackHeight
+                    )
+            }
+            .frame(width: width, height: proxy.size.height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        guard isEnabled, width > 0 else { return }
+                        isDragging = true
+                        let next = min(max(gesture.location.x / width, 0), 1)
+                        dragValue = next
+                        onChange?(next)
+                    }
+                    .onEnded { gesture in
+                        guard isEnabled, width > 0 else { return }
+                        let final = min(max(gesture.location.x / width, 0), 1)
+                        isDragging = false
+                        dragValue = final
+                        if let onCommit {
+                            onCommit(final)
+                        } else {
+                            onChange?(final)
+                        }
+                    }
+            )
+        }
+        .frame(height: Theme.nowPlayingSliderHit)
+        .allowsHitTesting(isEnabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(Text("\(Int(shown * 100)) percent"))
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            let step = 0.05
+            let next: Double
+            switch direction {
+            case .increment: next = min(shown + step, 1)
+            case .decrement: next = max(shown - step, 0)
+            @unknown default: return
+            }
+            onChange?(next)
+            onCommit?(next)
+        }
     }
 }
 

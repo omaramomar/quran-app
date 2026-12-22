@@ -96,6 +96,49 @@ enum Theme {
     /// rather than as metadata.
     static let translation = Font.system(size: 14, weight: .regular)
 
+    // MARK: - Now Playing (V85 reference design)
+
+    /// The centred date/time header above the artwork.
+    static let nowPlayingHeader = Font.system(size: 20, weight: .bold)
+
+    /// Elapsed / remaining labels and the small slider type.
+    static let nowPlayingTime = Font.system(size: 13, weight: .medium)
+
+    /// Secondary ink on the frosted Now Playing card: reciter and times.
+    static let nowPlayingSecondary = Color.white.opacity(0.72)
+    /// Quiet glyphs: waveform and volume speakers.
+    static let nowPlayingIconMuted = Color.white.opacity(0.42)
+    /// The route glyph sits between the controls and the muted icons.
+    static let nowPlayingRouteGlyph = Color.white.opacity(0.58)
+
+    /// Frosted light card under the artwork. Tint sits inside the material so
+    /// the photo behind stays part of the surface instead of being covered.
+    static let nowPlayingCardTint = Color.white.opacity(0.08)
+    static let nowPlayingCardStroke = Color.white.opacity(0.22)
+
+    /// Progress and volume tracks: thin capsules, muted remainder, brighter
+    /// fill.
+    static let nowPlayingTrackRemaining = Color.white.opacity(0.16)
+    static let nowPlayingTrackFill = Color.white.opacity(0.62)
+
+    static let nowPlayingArtworkRadius: CGFloat = 22
+    static let nowPlayingCardRadius: CGFloat = 20
+    static let nowPlayingSideInset: CGFloat = 14
+    static let nowPlayingCardInset: CGFloat = 18
+    static let nowPlayingCardPadding: CGFloat = 12
+    static let nowPlayingWaveformSize: CGFloat = 18
+    static let nowPlayingSkipGlyph: CGFloat = 20
+    static let nowPlayingPlayGlyph: CGFloat = 36
+    static let nowPlayingRouteGlyphSize: CGFloat = 20
+    static let nowPlayingPlayHit: CGFloat = 48
+    static let nowPlayingControlHit: CGFloat = 44
+    static let nowPlayingTransportGap: CGFloat = 28
+    static let nowPlayingTrackHeight: CGFloat = 4
+    static let nowPlayingSliderHit: CGFloat = 26
+    static let nowPlayingControlHeight: CGFloat = 44
+    static let nowPlayingVolumeGlyph: CGFloat = 13
+    static let nowPlayingRemainingWidth: CGFloat = 58
+
     // MARK: - Mushaf
 
     /// The bundled KFGQPC HAFS v18 face, by PostScript name.
