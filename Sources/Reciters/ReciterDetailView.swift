@@ -53,7 +53,81 @@ struct ReciterDetailView: View {
 
     // MARK: - Detail
 
+    /// The supplied 4:5 photo's own width-to-height ratio, read from the
+    /// bundled asset so the frame matches the pixels exactly.
+    private var yasserPhotoRatio: CGFloat {
+        let size = HeroImage.portrait(reciterID: 97, prefersHeroAsset: true)?.size
+        return (size?.width ?? 895) / (size?.height ?? 1120)
+    }
+
+    @ViewBuilder
     private func detail(_ reciter: Reciter) -> some View {
+        if reciterID == 97 {
+            yasserDetail(reciter)
+        } else {
+            standardDetail(reciter)
+        }
+    }
+
+    /// Yasser's supplied photo fills the width uncropped at its natural
+    /// height. The black Surahs section rises over the bottom 20% of the
+    /// photo without touching its width, and the two-line bold name is
+    /// centred on that seam so half sits on the photo and half on black.
+    private func yasserDetail(_ reciter: Reciter) -> some View {
+        let width = UIScreen.main.bounds.width
+        let photoHeight = width / yasserPhotoRatio
+        let overlap = photoHeight * 0.20
+        return ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0) {
+                HeroImage(
+                    reciterID: reciterID,
+                    prefersHeroAsset: true,
+                    originalAspect: true
+                )
+                .frame(width: width, height: photoHeight)
+                .overlay(
+                    // Only the lower photo darkens slightly so the white
+                    // title's upper half stays readable over the robe.
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .clear, location: 0.60),
+                            .init(color: Theme.bgPrimary.opacity(0.55), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                )
+
+                VStack(alignment: .leading, spacing: Theme.spacingMd) {
+                    statsCard()
+                    SectionLabel(text: "Surahs")
+                        .padding(.horizontal, Theme.spacingScreen)
+                    surahList
+                }
+                .background(Theme.bgPrimary)
+                .offset(y: -overlap)
+            }
+            .padding(.bottom, Theme.spacingSection)
+
+            Color.clear
+                .frame(width: width, height: 0)
+                .overlay(
+                    Text("Al Sheikh Yasser\nAl-dosari")
+                        .font(Theme.heroTitleLarge)
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, Theme.spacingScreen),
+                    alignment: .center
+                )
+                .offset(y: photoHeight - overlap)
+        }
+    }
+
+    private func standardDetail(_ reciter: Reciter) -> some View {
         VStack(alignment: .leading, spacing: Theme.spacingMd) {
             hero(reciter)
             statsCard()
@@ -64,77 +138,39 @@ struct ReciterDetailView: View {
         .padding(.bottom, Theme.spacingSection)
     }
 
-    /// The photo runs full width and the name sits on the fade, which is the
-    /// only way white type stays readable over an arbitrary portrait (or
-    /// over the gradient fallback when no photo ships). The fade lands on
-    /// the screen's own background so there is no seam below the hero.
+    /// Standard reciter header: a full-width portrait dissolved into the
+    /// screen background with the name sitting on the fade.
     private func hero(_ reciter: Reciter) -> some View {
-        Group {
-            if reciterID == 97 {
-                // The supplied 4:5 photograph: full width, uncropped, at its
-                // own natural height so the bold title sits over the photo
-                // exactly as in the reference, not squeezed into a short box.
-                ZStack(alignment: .bottomLeading) {
-                    HeroImage(
-                        reciterID: reciterID,
-                        prefersHeroAsset: true,
-                        originalAspect: true
-                    )
-                    .frame(maxWidth: .infinity)
-
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: Theme.bgPrimary.opacity(0.12), location: 0.55),
-                            .init(color: Theme.bgPrimary.opacity(0.92), location: 1),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .allowsHitTesting(false)
-
-                    Text("Al Sheikh Yasser\nAl-dosari")
-                        .font(Theme.heroTitleLarge)
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, Theme.spacingScreen)
-                        .padding(.bottom, Theme.spacingSection)
-                }
-            } else {
-                ZStack(alignment: .bottomLeading) {
-                    ZStack {
-                        HeroImage(reciterID: reciterID, prefersHeroAsset: true)
-                            .blur(radius: 24)
-                            .scaleEffect(1.25)
-                        HeroImage(
-                            reciterID: reciterID,
-                            prefersHeroAsset: true,
-                            fitInside: true
-                        )
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 280)
-                    .heroDissolve(horizontal: 0.12, vertical: 0.10)
-
-                    LinearGradient(
-                        colors: [Theme.bgPrimary.opacity(0), Theme.bgPrimary],
-                        startPoint: .center,
-                        endPoint: .bottom
-                    )
-
-                    Text(reciter.displayName)
-                        .font(Theme.heroTitle)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.horizontal, Theme.spacingScreen)
-                        .padding(.bottom, Theme.spacingMd)
-                }
-                .frame(height: 280)
+        ZStack(alignment: .bottomLeading) {
+            ZStack {
+                HeroImage(reciterID: reciterID, prefersHeroAsset: true)
+                    .blur(radius: 24)
+                    .scaleEffect(1.25)
+                HeroImage(
+                    reciterID: reciterID,
+                    prefersHeroAsset: true,
+                    fitInside: true
+                )
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 280)
+            .heroDissolve(horizontal: 0.12, vertical: 0.10)
+
+            LinearGradient(
+                colors: [Theme.bgPrimary.opacity(0), Theme.bgPrimary],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+
+            Text(reciter.displayName)
+                .font(Theme.heroTitle)
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, Theme.spacingScreen)
+                .padding(.bottom, Theme.spacingMd)
         }
+        .frame(height: 280)
     }
 
     private func statsCard() -> some View {
