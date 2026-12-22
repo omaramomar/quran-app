@@ -97,7 +97,7 @@ struct NowPlayingView: View {
     private var column: some View {
         VStack(spacing: 0) {
             dateHeader
-                .padding(.top, Theme.spacingSm)
+                .padding(.top, Theme.spacingSection)
             Spacer(minLength: Theme.spacingSection)
             NowPlayingArtwork(reciterID: engine.reciterID ?? 0)
             Spacer(minLength: Theme.spacingSection)

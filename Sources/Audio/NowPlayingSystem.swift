@@ -57,21 +57,110 @@ struct SystemVolumeHost: UIViewRepresentable {
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
 
-/// The AirPods glyph from the reference. A real `AVRoutePickerView` sits on
-/// top at 1% opacity, so tapping the glyph opens the system audio-route
-/// picker (AirPods, Bluetooth, AirPlay) instead of being decoration.
+/// The current audio output route (AirPods, Bluetooth speaker, phone
+/// speaker, CarPlay, AirPlay…), reduced to the glyph that names it.
+///
+/// Updated from `AVAudioSession.routeChangeNotification`, so plugging in or
+/// disconnecting headphones, or switching AirPlay, changes the glyph while
+/// Now Playing is open.
+final class AudioRouteModel: NSObject, ObservableObject {
+    @Published private(set) var symbol: String
+    @Published private(set) var outputName: String
+
+    override init() {
+        let (symbol, name) = Self.route(for: AVAudioSession.sharedInstance().currentRoute.outputs)
+        self.symbol = symbol
+        self.outputName = name
+        super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(routeChanged),
+            name: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance()
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func routeChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let (symbol, name) = Self.route(for: AVAudioSession.sharedInstance().currentRoute.outputs)
+            if symbol != self.symbol { self.symbol = symbol }
+            if name != self.outputName { self.outputName = name }
+        }
+    }
+
+    private static func route(
+        for outputs: [AVAudioSessionPortDescription]
+    ) -> (symbol: String, name: String) {
+        // Prefer an external output when the session reports several; the
+        // phone speaker is the fallback, not the headline.
+        let output = outputs.first(where: {
+            $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver
+        }) ?? outputs.first
+        guard let output else { return ("iphone", "iPhone speaker") }
+        return (symbol(portType: output.portType, name: output.portName), output.portName)
+    }
+
+    static func symbol(portType: AVAudioSession.Port, name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("airpods") {
+            if lower.contains("max") { return "airpodsmax" }
+            if lower.contains("pro") { return "airpodspro" }
+            return "airpods"
+        }
+        if lower.contains("beats") { return "beats.headphones" }
+        switch portType {
+        case .airPlay:
+            return "airplayaudio"
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP:
+            // Bluetooth names are the only hint whether the device is a
+            // speaker or headphones; anything unknown is drawn as headphones.
+            let speakerHints = [
+                "speaker", "soundbar", "soundlink", "sound link", "homepod",
+                "sonos", "jbl", "boom", "party", "pill", "flip", "charge",
+                "marshall", "marshal", "echo", "bose",
+            ]
+            return speakerHints.contains(where: { lower.contains($0) })
+                ? "hifispeaker.fill"
+                : "headphones"
+        case .headphones, .headsetMic, .usbAudio:
+            return "headphones"
+        case .carAudio:
+            return "car.fill"
+        case .HDMI, .lineOut:
+            return "hifispeaker.fill"
+        case .builtInSpeaker, .builtInReceiver:
+            return "iphone"
+        default:
+            return "airplayaudio"
+        }
+    }
+}
+
+/// The current-output glyph from the reference. A real `AVRoutePickerView`
+/// sits on top at 1% opacity, so tapping the glyph opens the system
+/// audio-route picker (AirPods, Bluetooth, AirPlay) instead of being
+/// decoration.
 struct AudioRouteButton: View {
+    @StateObject private var route = AudioRouteModel()
+
     var body: some View {
         ZStack {
-            Image(systemName: "airpodspro")
+            Image(systemName: route.symbol)
                 .font(.system(size: Theme.nowPlayingRouteGlyphSize, weight: .medium))
                 .foregroundStyle(Theme.nowPlayingRouteGlyph)
+                .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
             RoutePickerView()
                 .opacity(0.011)
         }
         .frame(width: Theme.nowPlayingControlHit, height: Theme.nowPlayingControlHit)
         .contentShape(Rectangle())
+        .accessibilityLabel("Audio output: \(route.outputName)")
     }
 }
 
