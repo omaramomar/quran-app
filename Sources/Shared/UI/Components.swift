@@ -543,15 +543,12 @@ struct HeroImage: View {
         if let photo {
             Group {
                 if originalAspect {
-                    // Full-bleed detail hero: size the frame to the screen
-                    // width and the photo's own ratio, so the image fills the
-                    // page edge to edge with zero crop or letterboxing.
-                    let ratio = photo.size.width / photo.size.height
-                    let width = UIScreen.main.bounds.width
+                    // Full-bleed detail hero: keep the photo's exact aspect
+                    // ratio while expanding to fill the available width, with
+                    // zero crop and no fixed height that could squeeze it.
                     Image(uiImage: photo)
                         .resizable()
-                        .scaledToFill()
-                        .frame(width: width, height: width / ratio)
+                        .aspectRatio(photo.size, contentMode: .fit)
                 } else if fitInside {
                     Image(uiImage: photo)
                         .resizable()

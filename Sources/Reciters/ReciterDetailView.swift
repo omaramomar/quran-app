@@ -69,18 +69,41 @@ struct ReciterDetailView: View {
     /// over the gradient fallback when no photo ships). The fade lands on
     /// the screen's own background so there is no seam below the hero.
     private func hero(_ reciter: Reciter) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if reciterID == 97 {
-                    // The owner supplied this exact photograph: show it as-is,
-                    // uncropped, at its own aspect ratio.
+        Group {
+            if reciterID == 97 {
+                // The supplied 4:5 photograph: full width, uncropped, at its
+                // own natural height so the bold title sits over the photo
+                // exactly as in the reference, not squeezed into a short box.
+                ZStack(alignment: .bottomLeading) {
                     HeroImage(
                         reciterID: reciterID,
                         prefersHeroAsset: true,
                         originalAspect: true
                     )
                     .frame(maxWidth: .infinity)
-                } else {
+
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: Theme.bgPrimary.opacity(0.12), location: 0.55),
+                            .init(color: Theme.bgPrimary.opacity(0.92), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+
+                    Text("Al Sheikh Yasser\nAl-dosari")
+                        .font(Theme.heroTitleLarge)
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, Theme.spacingScreen)
+                        .padding(.bottom, Theme.spacingSection)
+                }
+            } else {
+                ZStack(alignment: .bottomLeading) {
                     ZStack {
                         HeroImage(reciterID: reciterID, prefersHeroAsset: true)
                             .blur(radius: 24)
@@ -93,30 +116,25 @@ struct ReciterDetailView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 280)
+                    .heroDissolve(horizontal: 0.12, vertical: 0.10)
+
+                    LinearGradient(
+                        colors: [Theme.bgPrimary.opacity(0), Theme.bgPrimary],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+
+                    Text(reciter.displayName)
+                        .font(Theme.heroTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, Theme.spacingScreen)
+                        .padding(.bottom, Theme.spacingMd)
                 }
+                .frame(height: 280)
             }
-            // Dissolved on every edge, not just the bottom: the portrait
-            // reads as a shape emerging from the dark rather than a
-            // cropped rectangle pasted onto it. The bottom fade still
-            // does the heavier work of carrying the type.
-            .heroDissolve(horizontal: 0.12, vertical: 0.10)
-
-            LinearGradient(
-                colors: [Theme.bgPrimary.opacity(0), Theme.bgPrimary],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-
-            Text(reciterID == 97 ? "Al Sheikh Yasser\nAl-dosari" : reciter.displayName)
-                .font(reciterID == 97 ? Theme.heroTitleLarge : Theme.heroTitle)
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(reciterID == 97 ? 2 : 1)
-                .minimumScaleFactor(0.7)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, Theme.spacingScreen)
-                .padding(.bottom, Theme.spacingMd)
         }
-        .frame(height: 280)
     }
 
     private func statsCard() -> some View {
