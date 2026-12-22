@@ -337,15 +337,21 @@ struct ContentView: View {
     ) -> some View {
         NavigationStack {
             root()
+                // The custom chevron on ReciterDetail hides the bar, which
+                // otherwise switches the system's swipe-back gesture off.
+                .background(EdgeSwipeBackAnchor())
                 .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .reciterDetail(let id):
-                        ReciterDetailView(env: env, reciterID: id)
-                    case .allSurahs:
-                        AllSurahsView(env: env)
-                    case .activity:
-                        ActivityView(env: env)
+                    Group {
+                        switch route {
+                        case .reciterDetail(let id):
+                            ReciterDetailView(env: env, reciterID: id)
+                        case .allSurahs:
+                            AllSurahsView(env: env)
+                        case .activity:
+                            ActivityView(env: env)
+                        }
                     }
+                    .background(EdgeSwipeBackAnchor())
                 }
         }
         // Applies to the whole stack, not just its root, so a pushed detail

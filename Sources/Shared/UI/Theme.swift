@@ -330,6 +330,11 @@ enum Theme {
     static let spacingScreen: CGFloat = 16
     static let spacingSection: CGFloat = 24
 
+    /// How close to the left edge a back swipe has to start, and how far it
+    /// has to travel before it commits.
+    static let edgeSwipeZone: CGFloat = 24
+    static let edgeSwipeTravel: CGFloat = 80
+
     // MARK: - Synced text (spec §7)
 
     /// Reading size, in points. `textSize` is the persisted value (§7 `AA`),

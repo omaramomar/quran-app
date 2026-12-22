@@ -34,7 +34,7 @@ struct ReciterDetailView: View {
                     dismiss()
                 }
                 .padding(.horizontal, Theme.spacingScreen)
-                .padding(.top, Theme.spacingSm + (usesPortraitHero ? topSafeAreaInset : 0))
+                .padding(.top, usesPortraitHero ? topSafeAreaInset : 0)
             }
     }
 

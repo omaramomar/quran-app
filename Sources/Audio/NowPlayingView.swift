@@ -92,16 +92,18 @@ struct NowPlayingView: View {
 
     // MARK: - Column
 
-    /// Header, artwork and control card. The two spacers absorb the surplus
-    /// height on tall phones and collapse to their minimums on short ones.
+    /// Header, artwork and control card. The single spacer absorbs the
+    /// surplus height on tall phones above the artwork, so the card stays
+    /// anchored at the bottom and sits a fixed beat under the artwork;
+    /// everything collapses to its minimum on short phones.
     private var column: some View {
         VStack(spacing: 0) {
             dateHeader
                 .padding(.top, Theme.spacingSection)
             Spacer(minLength: Theme.spacingSection)
             NowPlayingArtwork(reciterID: engine.reciterID ?? 0)
-            Spacer(minLength: Theme.spacingSection)
             playerCard
+                .padding(.top, Theme.spacingSection)
         }
     }
 
@@ -301,10 +303,18 @@ struct NowPlayingView: View {
     // MARK: - Dismiss Gesture
 
     private var dismissGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+        DragGesture(minimumDistance: Theme.edgeSwipeZone, coordinateSpace: .local)
             .onEnded { value in
+                let dx = value.translation.width
                 let dy = value.translation.height
-                guard dy > 80, dy > abs(value.translation.width) * 1.4 else { return }
+                // Left-edge swipe behaves like the back gesture everywhere
+                // else in the app; a downward pull keeps closing the player.
+                let fromLeftEdge = value.startLocation.x <= Theme.edgeSwipeZone
+                    && dx > Theme.edgeSwipeTravel
+                    && dx > abs(dy) * 1.4
+                let downward = dy > Theme.edgeSwipeTravel
+                    && dy > abs(dx) * 1.4
+                guard fromLeftEdge || downward else { return }
                 env.closeNowPlaying()
             }
     }

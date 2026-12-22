@@ -64,6 +64,7 @@ struct ReadingView: View {
         .task(id: SegmentsKey(chapter: chapter, reciter: activeReciter)) {
             await loadSegments()
         }
+        .edgeSwipeBack { env.closeReading() }
         .sheet(isPresented: shareBinding) {
             ShareCard(items: shareItems ?? []) { shareItems = nil }
                 .presentationBackground(Theme.bgPrimary)
