@@ -81,7 +81,7 @@ enum Theme {
     /// role would make a single screen resize while every other stays put.
     static let heroTitle = Font.system(size: 28, weight: .bold)
     /// The large two-line name over the supplied reciter photograph.
-    static let heroTitleLarge = Font.system(size: 38, weight: .bold)
+    static let heroTitleLarge = Font.system(size: 46, weight: .bold)
 
     /// SF Symbol size leading a glass card. Not part of the type scale — it is
     /// a glyph, not text — but it has to be one value, or every card reads as

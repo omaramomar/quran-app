@@ -101,6 +101,9 @@ struct ReciterDetailView: View {
         let width = UIScreen.main.bounds.width
         let photoHeight = width / yasserPhotoRatio
         let overlap = photoHeight * 0.20
+        // How much of the bold name dips past the seam into the black
+        // section; the rest of it stays on the photograph above.
+        let titleTail: CGFloat = 24
         return ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
                 HeroImage(
@@ -117,9 +120,9 @@ struct ReciterDetailView: View {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .clear, location: 0.50),
-                            .init(color: Theme.bgPrimary.opacity(0.25), location: 0.65),
-                            .init(color: Theme.bgPrimary.opacity(0.72), location: 0.74),
+                            .init(color: .clear, location: 0.40),
+                            .init(color: Theme.bgPrimary.opacity(0.30), location: 0.52),
+                            .init(color: Theme.bgPrimary.opacity(0.72), location: 0.66),
                             .init(color: Theme.bgPrimary, location: 0.80),
                         ],
                         startPoint: .top,
@@ -134,6 +137,9 @@ struct ReciterDetailView: View {
                         .padding(.horizontal, Theme.spacingScreen)
                     surahList
                 }
+                // Leaves clear black space for the tail of the name before
+                // the stats card begins.
+                .padding(.top, titleTail + Theme.spacingMd)
                 .background(Theme.bgPrimary)
                 .offset(y: -overlap)
             }
@@ -145,13 +151,16 @@ struct ReciterDetailView: View {
                     Text(reciter.displayName.replacingOccurrences(of: " ", with: "\n"))
                         .font(Theme.heroTitleLarge)
                         .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
+                        .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
+                        // The anchor has zero height; without this the text
+                        // is proposed 0pt tall and truncates to "Yasser…".
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, Theme.spacingScreen),
-                    alignment: .center
+                    alignment: .bottomLeading
                 )
-                .offset(y: photoHeight - overlap)
+                .offset(y: photoHeight - overlap + titleTail)
         }
     }
 
