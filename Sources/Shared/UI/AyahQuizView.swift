@@ -109,12 +109,20 @@ struct AyahQuizView: View {
         let reciterID = 97
         let ayah = round.prompt.ayahIndex + 1
         var start = 0
+        var stop: Int?
         if let timings = env.loader.timings(reciter: reciterID, chapter: round.prompt.chapter),
-           let ms = TimingLookup.startMs(ofAyah: ayah, in: timings.ranges) {
-            start = ms
+           timings.ranges.indices.contains(ayah - 1) {
+            start = timings.ranges[ayah - 1][0]
+            // Stop just before the next ayah begins rather than carrying on
+            // through the surah, and never reveal the ayah number on screen.
+            stop = max(start + 1, timings.ranges[ayah - 1][1] - 120)
         }
-        env.play(chapter: round.prompt.chapter, reciter: reciterID, atMs: start)
-        env.openNowPlaying()
+        env.play(
+            chapter: round.prompt.chapter,
+            reciter: reciterID,
+            atMs: start,
+            stopAfterMs: stop
+        )
     }
 
     private var optionsSection: some View {

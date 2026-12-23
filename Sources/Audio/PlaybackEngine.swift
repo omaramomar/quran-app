@@ -106,6 +106,10 @@ final class PlaybackEngine: ObservableObject {
     /// the same position repeatedly), so a value comparison cannot tell a
     /// superseded completion from the current one.
     private var seekGeneration = 0
+    /// One-shot position limit for "play a single ayah": when a tick reaches
+    /// it the transport pauses instead of continuing into the next ayah.
+    /// Cleared by any manual transport action or new `play`.
+    private var stopAtMs: Int?
     private var sleepTimer: Timer?
     private var sleepDeadline: Date?
     private var fadeTimer: Timer?
@@ -243,6 +247,11 @@ final class PlaybackEngine: ObservableObject {
         if !ranges.isEmpty {
             currentAyah = TimingLookup.ayah(atMs: tick.positionMs, in: ranges)
         }
+        if let stopAtMs, tick.positionMs >= stopAtMs {
+            self.stopAtMs = nil
+            pauseTransport()
+            return
+        }
         if isPlaying { errorMessage = nil }
     }
 
@@ -250,7 +259,13 @@ final class PlaybackEngine: ObservableObject {
 
     /// Load and start a chapter. `resolved` comes from `AudioSource`; the
     /// caller re-queues a download whose file vanished before calling this.
-    func play(reciter: Int, chapter: Int, resolved: AudioSource.Resolved, atMs: Int = 0) {
+    func play(
+        reciter: Int,
+        chapter: Int,
+        resolved: AudioSource.Resolved,
+        atMs: Int = 0,
+        stopAfterMs: Int? = nil
+    ) {
         let url: URL
         switch resolved {
         case .local(let localURL), .stream(let localURL):
@@ -262,6 +277,7 @@ final class PlaybackEngine: ObservableObject {
 
         tearDownCurrentItem()
         cancelSleepFade()
+        stopAtMs = stopAfterMs
 
         let timings = loader.timings(reciter: reciter, chapter: chapter)
         self.reciterID = reciter
@@ -344,6 +360,8 @@ final class PlaybackEngine: ObservableObject {
         var target = max(0, toMs)
         if durationMs > 0 { target = min(target, durationMs) }
 
+        // A manual seek replaces a one-shot ayah limit.
+        stopAtMs = nil
         positionMs = target
         if !ranges.isEmpty {
             currentAyah = TimingLookup.ayah(atMs: target, in: ranges)
@@ -462,6 +480,7 @@ final class PlaybackEngine: ObservableObject {
 
     private func pauseTransport() {
         cancelSleepFade()
+        stopAtMs = nil
         player.pause()
         // Immediate, not left to KVO: pausing is synchronous, and the icon
         // should not lag the finger. KVO will confirm the same values.
@@ -574,6 +593,7 @@ final class PlaybackEngine: ObservableObject {
         // in-flight completions must not publish a position against the next
         // one.
         pendingSeekMs = nil
+        stopAtMs = nil
         seekGeneration &+= 1
     }
 

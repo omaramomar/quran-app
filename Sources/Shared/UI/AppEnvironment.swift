@@ -243,7 +243,12 @@ final class AppEnvironment: ObservableObject {
     /// Starts a surah for a reciter. This — not the engine — is the entry point
     /// every screen uses, because it is where a missing download is noticed
     /// and where the resume point is rewritten.
-    func play(chapter: Int, reciter: Int? = nil, atMs: Int = 0) {
+    func play(
+        chapter: Int,
+        reciter: Int? = nil,
+        atMs: Int = 0,
+        stopAfterMs: Int? = nil
+    ) {
         let reciterID = reciter ?? settings.reciterID
         let resolved = source.resolve(reciter: reciterID,
                                       chapter: chapter,
@@ -263,7 +268,13 @@ final class AppEnvironment: ObservableObject {
             downloads.enqueue(reciter: reciterID, chapter: chapter)
         }
 
-        engine.play(reciter: reciterID, chapter: chapter, resolved: resolved, atMs: atMs)
+        engine.play(
+            reciter: reciterID,
+            chapter: chapter,
+            resolved: resolved,
+            atMs: atMs,
+            stopAfterMs: stopAfterMs
+        )
 
         // The engine reports an unavailable chapter itself. Nothing else may
         // change: switching the active reciter and rewriting the resume point
