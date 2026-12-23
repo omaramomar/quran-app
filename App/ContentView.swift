@@ -85,6 +85,7 @@ struct ContentView: View {
                 )
             }
             tabRoot(.podcasts, hidesBottomBar: env.chromeHidden || env.pillHidden) { PodcastListView(env: env) }
+            tabRoot(.quiz, hidesBottomBar: env.chromeHidden || env.pillHidden) { AyahQuizView(env: env) }
             tabRoot(.settings, hidesBottomBar: env.chromeHidden || env.pillHidden) { SettingsView(env: env) }
         }
         .tint(Theme.accent)

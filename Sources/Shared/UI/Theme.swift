@@ -155,6 +155,12 @@ enum Theme {
     static let homePrimary = Font.system(size: 18, weight: .semibold)
     static let homeSecondary = Font.system(size: 14, weight: .regular)
 
+    /// Uthmani ayah text in the Guess the Ayah quiz. Sized to the screen so a
+    /// long ayah stays legible and wraps without shrinking below 22pt.
+    static func quizAyahFont(for width: CGFloat) -> Font {
+        .custom(mushafFontName, fixedSize: min(30, max(22, width * 0.072)))
+    }
+
     // MARK: - Mushaf
 
     /// The bundled KFGQPC HAFS v18 face, by PostScript name.

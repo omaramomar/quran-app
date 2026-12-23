@@ -240,7 +240,9 @@ struct UnifiedControlPill: View {
                         isSelected ? Theme.textPrimary : Theme.textSecondary
                     )
             }
-            .frame(width: Theme.controlDiameter, height: Theme.controlPillPlayerHeight)
+            // Six destinations share the pill's width evenly so the Quiz tab
+            // fits without shrinking the glyphs on narrower screens.
+            .frame(maxWidth: .infinity, minHeight: Theme.controlPillPlayerHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -15,7 +15,7 @@ final class AppEnvironment: ObservableObject {
     // MARK: - Navigation
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, reciters, mushaf, podcasts, settings
+        case home, reciters, mushaf, podcasts, quiz, settings
         var id: String { rawValue }
 
         var title: String {
@@ -24,6 +24,7 @@ final class AppEnvironment: ObservableObject {
             case .reciters: return "Reciters"
             case .mushaf: return "Mushaf"
             case .podcasts: return "Podcasts"
+            case .quiz: return "Quiz"
             case .settings: return "Settings"
             }
         }
@@ -37,6 +38,7 @@ final class AppEnvironment: ObservableObject {
             case .reciters: return "person.2.fill"
             case .mushaf: return "book.closed.fill"
             case .podcasts: return "radio.fill"
+            case .quiz: return "questionmark.circle.fill"
             case .settings: return "gearshape.fill"
             }
         }

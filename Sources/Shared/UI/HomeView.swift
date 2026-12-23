@@ -8,8 +8,10 @@ import SwiftUI
 /// reciter and surah at the top is the reference treatment for the screen.
 ///
 /// Tapping that top text opens Now Playing (no separate Continue card), and
-/// the sleep timer lives in Now Playing's menu (no Timed Listening card) —
-/// both stay reachable without any of the old loud surfaces on this screen.
+/// the sleep timer lives in Now Playing's menu (no Timed Listening card).
+/// The cloudy parallax background, the All surahs pill and the Khatma card
+/// stay exactly as they were — "no bg" applies to the cleaned-up rows, not to
+/// the photograph behind Home or to the two blocks that were never in question.
 struct HomeView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -27,14 +29,14 @@ struct HomeView: View {
                 allSurahsEntry
                 popularReciters
                 recentlyListened
-                khatmaProgress
+                khatmaCard
             }
             .padding(.horizontal, Theme.spacingScreen)
             .padding(.top, Theme.homeTopInset)
             .padding(.bottom, Theme.homeSectionGap)
         }
         .scrollIndicators(.hidden)
-        .scrollContentBackground(.hidden)
+        .parallaxBackground()
         .navigationTitle("Home")
     }
 
@@ -67,25 +69,14 @@ struct HomeView: View {
 
     // MARK: - All surahs
 
-    /// The global surah list has to be reachable from somewhere; a plain text
-    /// row keeps it on Home without the capsule that used to carry it.
+    /// The global surah list has to be reachable from somewhere; keep the
+    /// original capsule on Home so it stays unmistakable over the photo.
     private var allSurahsEntry: some View {
         NavigationLink(value: Route.allSurahs) {
-            HStack(spacing: Theme.spacingSm) {
-                Text("All surahs")
-                    .font(Theme.homePrimary)
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 0)
-                Text("114")
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight)
-            .overlay(alignment: .bottom) { rowDivider }
-            .contentShape(Rectangle())
+            PillLabel(title: "All surahs",
+                      systemImage: "list.number",
+                      trailingText: "114")
         }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Popular reciters
@@ -204,9 +195,9 @@ struct HomeView: View {
 
     // MARK: - Khatma progress
 
-    private var khatmaProgress: some View {
+    private var khatmaCard: some View {
         // One definition of 100%: a stored goal when there is one, the active
-        // reciter's full mushaf otherwise. The text, the bar and the editor's
+        // reciter's full mushaf otherwise. The card, the bar and the editor's
         // seed all derive from this one `target`, so none of them can measure
         // against a different denominator than the others.
         let target = env.history.khatmaTargetSeconds(
@@ -216,38 +207,51 @@ struct HomeView: View {
         let percent = env.history.khatmaPercent(target: target)
         // Plan D1: a goal *below* the mushaf would otherwise read "Khatma
         // progress 100%" while the Quran is unfinished — a quiet lie. The
-        // label therefore names whichever target it is actually measuring
-        // against, and never claims a khatma when the number is a personal goal.
+        // card therefore names itself after whichever target it is actually
+        // measuring against, and never claims a khatma when the number is a
+        // personal goal.
         let isGoal = env.settings.khatmaTargetSeconds != nil
 
-        return VStack(alignment: .leading, spacing: Theme.homeItemGap) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(isGoal ? "Listening goal" : "Khatma progress")
-                    .font(Theme.homePrimary)
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 0)
-                Text("\(percent)%")
-                    .font(Theme.metric)
-                    .foregroundStyle(Theme.textPrimary)
-                    .monospacedDigit()
-                    .layoutPriority(1)
+        return GlassCard {
+            VStack(alignment: .leading, spacing: Theme.spacingMd) {
+                HStack(spacing: Theme.spacingMd) {
+                    Image(systemName: "book.closed")
+                        .font(.system(size: Theme.cardIconSize, weight: .regular))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 26, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(isGoal ? "Listening goal" : "Khatma progress")
+                            .font(Theme.cardTitle)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(isGoal ? "Goal • \(TimeFormat.clock(seconds: target))"
+                                    : "Full mushaf • \(TimeFormat.clock(seconds: target))")
+                            .font(Theme.cardSubtitle)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Text("\(percent)%")
+                        .font(Theme.metric)
+                        .foregroundStyle(Theme.textPrimary)
+                        .monospacedDigit()
+                        // At 320pt (SE) the texts either side of this shrink;
+                        // "100%" has no break point, so it wins the space and
+                        // the title/subtitle absorb it by wrapping instead.
+                        .layoutPriority(1)
+                    // The edit affordance has to clear 44pt without costing
+                    // the percentage its space, so it wears the app's standard
+                    // 48pt circle rather than a bare glyph that would sit
+                    // inside the text as an untargetable pencil.
+                    CircleIconButton(
+                        systemImage: "pencil",
+                        label: isGoal ? "Edit listening goal" : "Set a listening goal"
+                    ) {
+                        goalHours = nearestHours(target)
+                        showingGoalEditor = true
+                    }
+                }
+
+                progressBar(percent, isGoal: isGoal)
             }
-            Text(isGoal ? "Goal • \(TimeFormat.clock(seconds: target))"
-                        : "Full mushaf • \(TimeFormat.clock(seconds: target))")
-                .font(Theme.homeSecondary)
-                .foregroundStyle(Theme.textSecondary)
-            progressBar(percent, isGoal: isGoal)
-            Button {
-                goalHours = nearestHours(target)
-                showingGoalEditor = true
-            } label: {
-                Text(isGoal ? "Edit listening goal" : "Set a listening goal")
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
         .sheet(isPresented: $showingGoalEditor) {
             NavigationStack {
@@ -265,7 +269,7 @@ struct HomeView: View {
                 Capsule(style: .continuous).fill(Theme.accent).frame(width: width)
             }
         }
-        .frame(height: 4)
+        .frame(height: 6)
         .accessibilityElement()
         .accessibilityLabel(isGoal ? "Listening goal" : "Khatma progress")
         .accessibilityValue("\(percent) percent of \(isGoal ? "the goal" : "the full mushaf")")
