@@ -78,10 +78,11 @@ struct ReciterDetailView: View {
     // MARK: - Detail
 
     /// Reciters whose supplied photograph is the full-width 4:5 portrait:
-    /// Yasser Al-Dosari (97) and Al-Minshawi (9). Both share the exact same
-    /// treatment — flush-to-bezel uncropped photo, seam title, widened avatar.
+    /// Yasser Al-Dosari (97), Al-Minshawi (9), Ali Jaber (24) and
+    /// Al-Husary (6). All share the exact same treatment — flush-to-bezel
+    /// uncropped photo, seam title, widened avatar.
     private var usesPortraitHero: Bool {
-        reciterID == 97 || reciterID == 9
+        reciterID == 97 || reciterID == 9 || reciterID == 24 || reciterID == 6
     }
 
     /// The supplied 4:5 photo's own width-to-height ratio, read from the
