@@ -101,6 +101,18 @@ struct ReciterDetailView: View {
         }
     }
 
+    /// Portrait-hero name fitted to the two-line seam title. Two-word names
+    /// split one word per line; longer names split into two balanced lines
+    /// (e.g. "Mahmoud Khalil" / "Al-Husary") so every word stays visible.
+    private func portraitHeroTitle(_ name: String) -> String {
+        let words = name.split(separator: " ")
+        guard words.count > 1 else { return name }
+        let split = words.count <= 2 ? 1 : (words.count + 1) / 2
+        let first = words[..<split].joined(separator: " ")
+        let second = words[split...].joined(separator: " ")
+        return "\(first)\n\(second)"
+    }
+
     /// A supplied portrait photo fills the width uncropped at its natural
     /// height. The black Surahs section rises over the bottom 20% of the
     /// photo without touching its width, and the two-line bold name is
@@ -156,11 +168,12 @@ struct ReciterDetailView: View {
             Color.clear
                 .frame(width: width, height: 0)
                 .overlay(
-                    Text(reciter.displayName.replacingOccurrences(of: " ", with: "\n"))
+                    Text(portraitHeroTitle(reciter.displayName))
                         .font(Theme.heroTitleLarge)
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
                         .lineLimit(2)
+                        .minimumScaleFactor(0.75)
                         .multilineTextAlignment(.leading)
                         // The anchor has zero height; without this the text
                         // is proposed 0pt tall and truncates the name.
