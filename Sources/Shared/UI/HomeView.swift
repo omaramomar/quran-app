@@ -7,9 +7,9 @@ import SwiftUI
 /// ink, with no cards, pills, buttons or photograph behind it. The active
 /// reciter and surah at the top is the reference treatment for the screen.
 ///
-/// Resume lives on that top text (no separate Continue card), and the sleep
-/// timer lives in Now Playing's menu (no Timed Listening card) — both stay
-/// reachable without any of the old loud surfaces on this screen.
+/// Tapping that top text opens Now Playing (no separate Continue card), and
+/// the sleep timer lives in Now Playing's menu (no Timed Listening card) —
+/// both stay reachable without any of the old loud surfaces on this screen.
 struct HomeView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -22,7 +22,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spacingSection) {
+            VStack(alignment: .leading, spacing: Theme.homeSectionGap) {
                 topNames
                 allSurahsEntry
                 popularReciters
@@ -30,8 +30,8 @@ struct HomeView: View {
                 khatmaProgress
             }
             .padding(.horizontal, Theme.spacingScreen)
-            .padding(.top, Theme.spacingSection)
-            .padding(.bottom, Theme.spacingSection)
+            .padding(.top, Theme.homeTopInset)
+            .padding(.bottom, Theme.homeSectionGap)
         }
         .scrollIndicators(.hidden)
         .scrollContentBackground(.hidden)
@@ -39,35 +39,30 @@ struct HomeView: View {
     }
 
     /// The active reciter and surah, at the very top of Home. Tapping the text
-    /// resumes the last listening position, so `Settings.resumeChapter` and
-    /// `resumeMs` still have a reader without a Continue card or play circle.
+    /// opens Now Playing rather than starting playback from a stored position.
     private var topNames: some View {
         Button {
-            if env.history.totalSeconds() > 0 {
-                env.resumeLastPosition()
-            }
+            env.openNowPlaying()
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Theme.spacingXs) {
                 Text(env.loader.reciter(env.settings.reciterID)?.displayName
                      ?? env.engine.currentReciter?.displayName ?? "")
-                    .font(Theme.cardTitle)
+                    .font(Theme.homePrimary)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                 Text((env.engine.currentSurah
                       ?? env.loader.surah(env.settings.resumeChapter))?
                      .nameSimple ?? "")
-                    .font(Theme.cardSubtitle)
+                    .font(Theme.homeSecondary)
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(
-            env.history.totalSeconds() > 0 ? "Resume listening from here" : ""
-        )
+        .accessibilityHint("Open Now Playing")
     }
 
     // MARK: - All surahs
@@ -78,15 +73,15 @@ struct HomeView: View {
         NavigationLink(value: Route.allSurahs) {
             HStack(spacing: Theme.spacingSm) {
                 Text("All surahs")
-                    .font(Theme.surahName)
+                    .font(Theme.homePrimary)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 0)
                 Text("114")
-                    .font(Theme.surahMeta)
+                    .font(Theme.homeSecondary)
                     .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight)
             .overlay(alignment: .bottom) { rowDivider }
             .contentShape(Rectangle())
         }
@@ -96,25 +91,25 @@ struct HomeView: View {
     // MARK: - Popular reciters
 
     private var popularReciters: some View {
-        VStack(alignment: .leading, spacing: Theme.spacingMd) {
+        VStack(alignment: .leading, spacing: Theme.homeItemGap) {
             SectionLabel(text: "Popular reciters")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: Theme.spacingScreen) {
+                HStack(alignment: .top, spacing: Theme.homeItemGap) {
                     ForEach(popularRecitersList, id: \.id) { reciter in
                         NavigationLink(value: Route.reciterDetail(reciter.id)) {
-                            VStack(spacing: Theme.spacingSm) {
+                            VStack(spacing: Theme.spacingMd) {
                                 HeroImage(reciterID: reciter.id)
-                                    .frame(width: 64, height: 64)
+                                    .frame(width: 72, height: 72)
                                     .clipShape(Circle())
                                     .overlay(
                                         Circle().strokeBorder(Theme.hairline, lineWidth: 1)
                                     )
                                 Text(reciter.displayName)
-                                    .font(Theme.surahMeta)
+                                    .font(Theme.homeSecondary)
                                     .foregroundStyle(Theme.textPrimary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.center)
-                                    .frame(width: 78)
+                                    .frame(width: 88)
                             }
                         }
                         .buttonStyle(.plain)
@@ -151,7 +146,7 @@ struct HomeView: View {
     // MARK: - Recently listened
 
     private var recentlyListened: some View {
-        VStack(alignment: .leading, spacing: Theme.spacingMd) {
+        VStack(alignment: .leading, spacing: Theme.homeItemGap) {
             SectionLabel(text: "Recently listened")
             let items = env.history.recent(4)
             if items.isEmpty {
@@ -177,21 +172,21 @@ struct HomeView: View {
         } label: {
             HStack(spacing: Theme.spacingMd) {
                 HeroImage(reciterID: item.reciter)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Theme.spacingXs) {
                     Text(surah?.nameSimple ?? "")
-                        .font(Theme.cardTitle)
+                        .font(Theme.homePrimary)
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                     Text(TimeFormat.clock(seconds: item.seconds))
-                        .font(Theme.timestamp)
+                        .font(Theme.homeSecondary)
                         .foregroundStyle(Theme.textSecondary)
                         .monospacedDigit()
                 }
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
             .overlay(alignment: .bottom) { rowDivider }
             .contentShape(Rectangle())
         }
@@ -225,10 +220,10 @@ struct HomeView: View {
         // against, and never claims a khatma when the number is a personal goal.
         let isGoal = env.settings.khatmaTargetSeconds != nil
 
-        return VStack(alignment: .leading, spacing: Theme.spacingMd) {
+        return VStack(alignment: .leading, spacing: Theme.homeItemGap) {
             HStack(alignment: .firstTextBaseline) {
                 Text(isGoal ? "Listening goal" : "Khatma progress")
-                    .font(Theme.cardTitle)
+                    .font(Theme.homePrimary)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 0)
                 Text("\(percent)%")
@@ -239,7 +234,7 @@ struct HomeView: View {
             }
             Text(isGoal ? "Goal • \(TimeFormat.clock(seconds: target))"
                         : "Full mushaf • \(TimeFormat.clock(seconds: target))")
-                .font(Theme.cardSubtitle)
+                .font(Theme.homeSecondary)
                 .foregroundStyle(Theme.textSecondary)
             progressBar(percent, isGoal: isGoal)
             Button {
@@ -247,9 +242,9 @@ struct HomeView: View {
                 showingGoalEditor = true
             } label: {
                 Text(isGoal ? "Edit listening goal" : "Set a listening goal")
-                    .font(Theme.cardSubtitle)
+                    .font(Theme.homeSecondary)
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

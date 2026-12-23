@@ -139,6 +139,22 @@ enum Theme {
     static let nowPlayingVolumeGlyph: CGFloat = 13
     static let nowPlayingRemainingWidth: CGFloat = 58
 
+    // MARK: - Home (clean transparent text rows)
+
+    /// Vertical breathing room between Home's background-free blocks. Wider
+    /// than `spacingSection` because without card surfaces the whitespace is
+    /// the only thing that separates one group from the next.
+    static let homeSectionGap: CGFloat = 36
+    static let homeTopInset: CGFloat = 32
+    static let homeItemGap: CGFloat = 16
+    /// Minimum height of a plain text row on Home: generous tap area without
+    /// a background surface.
+    static let homeRowHeight: CGFloat = 64
+    /// The two-line plain typography Home uses everywhere, matched to the
+    /// active reciter/surah header.
+    static let homePrimary = Font.system(size: 18, weight: .semibold)
+    static let homeSecondary = Font.system(size: 14, weight: .regular)
+
     // MARK: - Mushaf
 
     /// The bundled KFGQPC HAFS v18 face, by PostScript name.
