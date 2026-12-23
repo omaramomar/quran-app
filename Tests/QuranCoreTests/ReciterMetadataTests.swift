@@ -25,6 +25,13 @@ final class ReciterMetadataTests: XCTestCase {
         XCTAssertEqual(Set(reciters.map(\.id)).count, reciters.count)
     }
 
+    func testAbdulBasitUsesRequestedDisplayName() throws {
+        let reciter = try XCTUnwrap(
+            try loader().reciters.first { $0.id == 2 }
+        )
+        XCTAssertEqual(reciter.name, "Abdul Basit 'Abd us-Samad")
+    }
+
     func testAliJaberHasCanonicalIdentity() throws {
         let reciter = try XCTUnwrap(
             try loader().reciters.first { $0.id == 24 }
