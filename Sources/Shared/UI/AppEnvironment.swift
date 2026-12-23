@@ -38,7 +38,7 @@ final class AppEnvironment: ObservableObject {
             case .reciters: return "person.2.fill"
             case .mushaf: return "book.closed.fill"
             case .podcasts: return "radio.fill"
-            case .quiz: return "questionmark.circle.fill"
+            case .quiz: return "gamecontroller.fill"
             case .settings: return "gearshape.fill"
             }
         }

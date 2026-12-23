@@ -27,6 +27,7 @@ struct AyahQuizView: View {
                 VStack(alignment: .leading, spacing: Theme.homeSectionGap) {
                     scoreLine
                     ayahBlock(proxy.size.width)
+                    listenToAyahRow
                     optionsSection
                 }
                 .padding(.horizontal, Theme.spacingScreen)
@@ -78,6 +79,42 @@ struct AyahQuizView: View {
             Rectangle().fill(Theme.hairline).frame(height: 1)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Plays this exact ayah with Yasser Al-Dosari (97), seeking to the ayah's
+    /// start from his bundled timing map so the player begins on the verse
+    /// shown rather than at the start of the surah.
+    private var listenToAyahRow: some View {
+        Button(action: listenToAyah) {
+            HStack(spacing: Theme.spacingMd) {
+                Image(systemName: "play.fill")
+                    .font(Theme.homeSecondary)
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Listen to this ayah · Yasser Al-Dosari")
+                    .font(Theme.homeSecondary)
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Listen to this ayah by Yasser Al-Dosari")
+    }
+
+    private func listenToAyah() {
+        let reciterID = 97
+        let ayah = round.prompt.ayahIndex + 1
+        var start = 0
+        if let timings = env.loader.timings(reciter: reciterID, chapter: round.prompt.chapter),
+           let ms = TimingLookup.startMs(ofAyah: ayah, in: timings.ranges) {
+            start = ms
+        }
+        env.play(chapter: round.prompt.chapter, reciter: reciterID, atMs: start)
+        env.openNowPlaying()
     }
 
     private var optionsSection: some View {
