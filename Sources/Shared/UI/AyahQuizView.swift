@@ -22,7 +22,8 @@ struct AyahQuizView: View {
     @State private var answeredCount = 0
     @State private var sheet: RangeSheet?
     @State private var advanceTask: Task<Void, Never>?
-    @State private var shakeTrigger = 0
+    @State private var shakeTask: Task<Void, Never>?
+    @State private var shakeOffset: CGFloat = 0
 
     private enum RangeSheet: Int, Identifiable {
         case start, end
@@ -64,6 +65,8 @@ struct AyahQuizView: View {
         .onDisappear {
             advanceTask?.cancel()
             advanceTask = nil
+            shakeTask?.cancel()
+            shakeTask = nil
             audio.stop()
         }
     }
@@ -79,6 +82,8 @@ struct AyahQuizView: View {
                     .font(Theme.homeSecondary)
                     .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.25), value: answeredCount)
             }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
@@ -289,10 +294,12 @@ struct AyahQuizView: View {
                     Image(systemName: "checkmark")
                         .font(Theme.homeSecondary.weight(.semibold))
                         .foregroundStyle(Color.white)
+                        .transition(.scale.combined(with: .opacity))
                 } else if isWrongPick {
                     Image(systemName: "xmark")
                         .font(Theme.homeSecondary.weight(.semibold))
                         .foregroundStyle(Color.white)
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
             .padding(.vertical, 6)
@@ -301,8 +308,8 @@ struct AyahQuizView: View {
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                     .fill(fill ?? Color.clear)
                     .shadow(
-                        color: (fill ?? Color.clear).opacity(fill == nil ? 0 : 0.55),
-                        radius: fill == nil ? 0 : 10
+                        color: (fill ?? Color.clear).opacity(fill == nil ? 0 : 0.75),
+                        radius: fill == nil ? 0 : 14
                     )
                     .padding(.horizontal, -Theme.spacingSm)
             }
@@ -313,20 +320,9 @@ struct AyahQuizView: View {
         }
         .buttonStyle(QuizPressStyle())
         .disabled(revealed)
-        .scaleEffect(fill == nil ? 1 : 1.02)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: chosenID)
-        .keyframeAnimator(initialValue: CGFloat.zero, trigger: shakeTrigger) { content, offset in
-            content.offset(x: isWrongPick ? offset : 0)
-        } keyframes: { _ in
-            KeyframeTrack {
-                CubicKeyframe(-10, duration: 0.05)
-                CubicKeyframe(9, duration: 0.07)
-                CubicKeyframe(-7, duration: 0.06)
-                CubicKeyframe(5, duration: 0.05)
-                CubicKeyframe(-3, duration: 0.04)
-                CubicKeyframe(0, duration: 0.04)
-            }
-        }
+        .scaleEffect(fill == nil ? 1 : 1.04)
+        .offset(x: isWrongPick ? shakeOffset : 0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.52), value: chosenID)
         .accessibilityLabel(surah.nameSimple)
         .accessibilityHint(
             revealed && isAnswer
@@ -339,18 +335,38 @@ struct AyahQuizView: View {
         guard chosenID == nil else { return }
         chosenID = surah.id
         answeredCount += 1
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if surah.id == round.prompt.chapter {
             correctCount += 1
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } else {
-            shakeTrigger += 1
             UINotificationFeedbackGenerator().notificationOccurred(.error)
+            startShake()
         }
         advanceTask?.cancel()
         advanceTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_150_000_000)
+            try? await Task.sleep(nanoseconds: 1_250_000_000)
             guard !Task.isCancelled else { return }
             advance()
+        }
+    }
+
+    /// Physical head-shake for a wrong pick. Driven with explicit steps
+    /// rather than a single implicit animation so it is visible every time,
+    /// and cancelled the moment the round advances or the screen closes.
+    private func startShake() {
+        shakeTask?.cancel()
+        shakeOffset = 0
+        shakeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            let steps: [CGFloat] = [-14, 12, -10, 8, -5, 2, 0]
+            for step in steps {
+                guard !Task.isCancelled else { return }
+                withAnimation(.linear(duration: 0.055)) {
+                    shakeOffset = step
+                }
+                try? await Task.sleep(nanoseconds: 55_000_000)
+            }
         }
     }
 
@@ -361,6 +377,9 @@ struct AyahQuizView: View {
 
     private func advance() {
         advanceTask = nil
+        shakeTask?.cancel()
+        shakeTask = nil
+        shakeOffset = 0
         audio.stop()
         round = Self.makeRound(env: env, excluding: round?.prompt.key)
         chosenID = nil
@@ -369,6 +388,9 @@ struct AyahQuizView: View {
     private func restartForRange() {
         advanceTask?.cancel()
         advanceTask = nil
+        shakeTask?.cancel()
+        shakeTask = nil
+        shakeOffset = 0
         audio.stop()
         chosenID = nil
         round = Self.makeRound(env: env, excluding: nil)
@@ -487,8 +509,8 @@ struct AyahQuizView: View {
 private struct QuizPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
