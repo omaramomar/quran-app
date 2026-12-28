@@ -103,3 +103,25 @@ public struct WordSegments: Codable, Hashable, Sendable {
         self.chapters = chapters
     }
 }
+
+/// A continuous stretch of verses to play, from `startChapter:startAyah`
+/// through `endChapter:endAyah` inclusive (all 1-based), in mushaf order.
+public struct PlaybackRange: Equatable, Sendable {
+    public let startChapter: Int
+    public let startAyah: Int
+    public let endChapter: Int
+    public let endAyah: Int
+
+    public init(startChapter: Int, startAyah: Int, endChapter: Int, endAyah: Int) {
+        self.startChapter = startChapter
+        self.startAyah = startAyah
+        self.endChapter = endChapter
+        self.endAyah = endAyah
+    }
+
+    public var isValid: Bool {
+        guard startChapter >= 1, endChapter >= 1, startAyah >= 1, endAyah >= 1 else { return false }
+        return startChapter < endChapter
+            || (startChapter == endChapter && startAyah <= endAyah)
+    }
+}

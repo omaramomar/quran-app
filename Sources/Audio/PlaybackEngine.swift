@@ -106,10 +106,13 @@ final class PlaybackEngine: ObservableObject {
     /// the same position repeatedly), so a value comparison cannot tell a
     /// superseded completion from the current one.
     private var seekGeneration = 0
-    /// One-shot position limit for "play a single ayah": when a tick reaches
-    /// it the transport pauses instead of continuing into the next ayah.
-    /// Cleared by any manual transport action or new `play`.
+    /// One-shot position limit for "play a single ayah" or a verse range: when
+    /// a tick reaches it the transport pauses instead of continuing past the
+    /// requested end. Cleared by any manual transport action or new `play`.
     private var stopAtMs: Int?
+    /// When set, reaching the end of a surah continues into the next one until
+    /// `endChapter` / `endAyah` is reached, instead of walking the whole mushaf.
+    private var playbackRange: PlaybackRange?
     private var sleepTimer: Timer?
     private var sleepDeadline: Date?
     private var fadeTimer: Timer?
@@ -264,7 +267,8 @@ final class PlaybackEngine: ObservableObject {
         chapter: Int,
         resolved: AudioSource.Resolved,
         atMs: Int = 0,
-        stopAfterMs: Int? = nil
+        stopAfterMs: Int? = nil,
+        range: PlaybackRange? = nil
     ) {
         let url: URL
         switch resolved {
@@ -278,6 +282,7 @@ final class PlaybackEngine: ObservableObject {
         tearDownCurrentItem()
         cancelSleepFade()
         stopAtMs = stopAfterMs
+        playbackRange = range
 
         let timings = loader.timings(reciter: reciter, chapter: chapter)
         self.reciterID = reciter
@@ -286,6 +291,13 @@ final class PlaybackEngine: ObservableObject {
         self.errorMessage = nil
         self.ranges = timings?.ranges ?? []
         self.durationMs = timings?.durationMs ?? 0
+        // The final surah of a range stops at the requested ending verse
+        // instead of running on to the end of the surah.
+        if let range, chapter == range.endChapter, stopAtMs == nil,
+           self.ranges.indices.contains(range.endAyah - 1) {
+            let verseRange = self.ranges[range.endAyah - 1]
+            stopAtMs = max(verseRange[0] + 1, verseRange[1] - 120)
+        }
         self.positionMs = max(0, atMs)
         self.currentAyah = ranges.isEmpty ? 1 : TimingLookup.ayah(atMs: atMs, in: ranges)
 
@@ -360,8 +372,9 @@ final class PlaybackEngine: ObservableObject {
         var target = max(0, toMs)
         if durationMs > 0 { target = min(target, durationMs) }
 
-        // A manual seek replaces a one-shot ayah limit.
+        // A manual seek replaces a one-shot ayah limit / range.
         stopAtMs = nil
+        playbackRange = nil
         positionMs = target
         if !ranges.isEmpty {
             currentAyah = TimingLookup.ayah(atMs: target, in: ranges)
@@ -481,6 +494,7 @@ final class PlaybackEngine: ObservableObject {
     private func pauseTransport() {
         cancelSleepFade()
         stopAtMs = nil
+        playbackRange = nil
         player.pause()
         // Immediate, not left to KVO: pausing is synchronous, and the icon
         // should not lag the finger. KVO will confirm the same values.
@@ -500,23 +514,33 @@ final class PlaybackEngine: ObservableObject {
         updateNowPlayingInfo()
     }
 
-    private func jump(to next: Int) {
+    private func jump(to next: Int, range: PlaybackRange? = nil) {
         guard let reciterID else { return }
         let resolved = source.resolve(
             reciter: reciterID, chapter: next, manifest: downloads.manifest
         )
-        play(reciter: reciterID, chapter: next, resolved: resolved, atMs: 0)
+        play(reciter: reciterID, chapter: next, resolved: resolved, atMs: 0, range: range)
     }
 
-    /// End of file: repeat the surah, or walk on — wrapping 114 → 1 so the end
-    /// of the mushaf starts a new pass instead of stopping dead.
+    /// End of file: a range walks into its next surah (or stops at its end),
+    /// otherwise repeat the surah or walk on — wrapping 114 → 1 so the end of
+    /// the mushaf starts a new pass instead of stopping dead.
     private func handleEnded() {
-        guard chapter != nil else { return }
+        guard let current = chapter else { return }
+        if let range = playbackRange {
+            if current >= range.endChapter {
+                pauseTransport()
+            } else {
+                jump(to: PlaybackRules.nextChapter(after: current, chapterIDs: loader.chapterIDs),
+                     range: range)
+            }
+            return
+        }
         if repeatMode == .chapter {
             seek(toMs: 0)
             resumeTransport()
         } else {
-            jump(to: PlaybackRules.nextChapter(after: chapter ?? 1, chapterIDs: loader.chapterIDs))
+            jump(to: PlaybackRules.nextChapter(after: current, chapterIDs: loader.chapterIDs))
         }
     }
 
@@ -594,6 +618,7 @@ final class PlaybackEngine: ObservableObject {
         // one.
         pendingSeekMs = nil
         stopAtMs = nil
+        playbackRange = nil
         seekGeneration &+= 1
     }
 

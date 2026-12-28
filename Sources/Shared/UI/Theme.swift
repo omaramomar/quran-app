@@ -47,6 +47,8 @@ enum Theme {
     /// Hairline between a card and the black behind it, so a very dark card
     /// still has a defined edge.
     static let hairline = Color.white.opacity(0.08)
+    /// Border of the Home range-selection fields, visible over the photo.
+    static let rangeFieldBorder = Color.white.opacity(0.30)
 
     /// The only accent colour in the app. White on `bgPrimary` is 21:1.
     /// Purple and blue-purple gradients are explicitly excluded by spec §5.1.

@@ -4,8 +4,9 @@ import SwiftUI
 /// Home over the cloudy parallax background.
 ///
 /// The active reciter and surah at the top is the plain two-line reference
-/// treatment; tapping it opens Now Playing. The transparent Recently listened
-/// rows have roomy spacing and no loud cards.
+/// treatment; tapping it opens Now Playing. Playback Settings below it picks
+/// a starting verse, ending verse and reciter for continuous range playback.
+/// The transparent Recently listened rows have roomy spacing and no loud cards.
 /// The Continue, Timed Listening, All surahs and listening goal are gone from
 /// Home; the sleep timer remains in Now Playing and All surahs remains in
 /// Reciters.
@@ -16,6 +17,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.homeSectionGap) {
                 topNames
+                PlaybackRangeView(env: env)
                 popularReciters
                 recentlyListened
             }
