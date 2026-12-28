@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Home's "Playback Settings": scroll-wheel pickers for the starting verse,
 /// ending verse and repetition count, a short reciter menu, and Play range.
-/// The engine walks across surahs and stops after the requested number of full
-/// passes through the range.
+/// Picker sheets apply their selection live — there is no Done button; swipe
+/// the sheet away when finished. The engine walks across surahs and stops after
+/// the requested number of full passes through the range.
 struct PlaybackRangeView: View {
     @ObservedObject var env: AppEnvironment
 
@@ -16,19 +17,10 @@ struct PlaybackRangeView: View {
     @State private var repetitions = 1
 
     @State private var sheet: Sheet?
-    @State private var draftChapter = 1
-    @State private var draftAyah = 1
-    @State private var draftRepetitions = 1
 
-    private enum Sheet: Identifiable {
+    private enum Sheet: Int, Identifiable {
         case start, end, repetitions
-        var id: Int {
-            switch self {
-            case .start: return 1
-            case .end: return 2
-            case .repetitions: return 3
-            }
-        }
+        var id: Int { rawValue }
     }
 
     init(env: AppEnvironment) {
@@ -55,26 +47,15 @@ struct PlaybackRangeView: View {
             field(
                 label: "Starting Verse",
                 value: "\(env.loader.surah(startChapter)?.nameSimple ?? "") - \(startChapter):\(startAyah)"
-            ) {
-                draftChapter = startChapter
-                draftAyah = startAyah
-                sheet = .start
-            }
+            ) { sheet = .start }
             field(
                 label: "Ending Verse",
                 value: "\(env.loader.surah(endChapter)?.nameSimple ?? "") - \(endChapter):\(endAyah)"
-            ) {
-                draftChapter = endChapter
-                draftAyah = endAyah
-                sheet = .end
-            }
+            ) { sheet = .end }
             field(
                 label: "Repetitions",
                 value: "\(repetitions) \(repetitions == 1 ? "time" : "times")"
-            ) {
-                draftRepetitions = repetitions
-                sheet = .repetitions
-            }
+            ) { sheet = .repetitions }
 
             Text("Reciter")
                 .font(Theme.homePrimary)
@@ -85,96 +66,101 @@ struct PlaybackRangeView: View {
             playRangeRow
         }
         .sheet(item: $sheet) { active in
-            NavigationStack {
-                sheetContent(active)
-                    .background(Theme.bgPrimary.ignoresSafeArea())
-                    .navigationTitle(
-                        active == .start ? "Starting Verse"
-                        : active == .end ? "Ending Verse" : "Repetitions"
-                    )
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { commitSheet(active) }
-                        }
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { sheet = nil }
-                        }
-                    }
-            }
-            .presentationBackground(Theme.bgPrimary)
-            .presentationDetents([.height(340)])
+            sheetContent(active)
+                .background(Theme.bgPrimary.ignoresSafeArea())
+                .presentationBackground(Theme.bgPrimary)
+                .presentationDetents([.height(320)])
+                .presentationDragIndicator(.visible)
         }
     }
 
     @ViewBuilder
     private func sheetContent(_ active: Sheet) -> some View {
-        if active == .repetitions {
-            Picker("Repetitions", selection: $draftRepetitions) {
-                ForEach(1...30, id: \.self) { count in
-                    Text("\(count) \(count == 1 ? "time" : "times")").tag(count)
-                }
-            }
-            .pickerStyle(.wheel)
-            .padding(.horizontal, Theme.spacingScreen)
-        } else {
+        switch active {
+        case .repetitions:
             VStack(spacing: Theme.spacingMd) {
-                HStack(spacing: Theme.spacingMd) {
-                    Text("Surah")
-                        .font(Theme.cardSubtitle)
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity)
-                    Text("Ayah")
-                        .font(Theme.cardSubtitle)
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity)
+                sheetTitle("Repetitions")
+                Picker("Repetitions", selection: $repetitions) {
+                    ForEach(1...30, id: \.self) { count in
+                        Text("\(count) \(count == 1 ? "time" : "times")").tag(count)
+                    }
                 }
-                HStack(spacing: Theme.spacingMd) {
-                    Picker("Surah", selection: $draftChapter) {
-                        ForEach(env.loader.chapters, id: \.id) { surah in
-                            Text("\(surah.id) · \(surah.nameSimple)").tag(surah.id)
-                        }
-                    }
-                    .pickerStyle(.wheel)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                    .onChange(of: draftChapter) { _, chapter in
-                        let count = env.loader.surah(chapter)?.versesCount ?? 1
-                        draftAyah = min(draftAyah, count)
-                    }
-
-                    Picker("Ayah", selection: $draftAyah) {
-                        let count = env.loader.surah(draftChapter)?.versesCount ?? 1
-                        ForEach(1...count, id: \.self) { ayah in
-                            Text("\(ayah)").tag(ayah)
-                        }
-                    }
-                    .pickerStyle(.wheel)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                }
-                Text(env.loader.surah(draftChapter)?.nameSimple ?? "")
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textSecondary)
+                .pickerStyle(.wheel)
+                .labelsHidden()
+                .padding(.horizontal, Theme.spacingScreen)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, Theme.spacingScreen)
+        case .start:
+            verseSheet(
+                title: "Starting Verse",
+                chapter: $startChapter,
+                ayah: $startAyah,
+                ayahCount: env.loader.surah(startChapter)?.versesCount ?? 1,
+                isStart: true
+            )
+        case .end:
+            verseSheet(
+                title: "Ending Verse",
+                chapter: $endChapter,
+                ayah: $endAyah,
+                ayahCount: env.loader.surah(endChapter)?.versesCount ?? 1,
+                isStart: false
+            )
         }
     }
 
-    private func commitSheet(_ active: Sheet) {
-        switch active {
-        case .start:
-            startChapter = draftChapter
-            startAyah = draftAyah
-            enforceOrder(changedStart: true)
-        case .end:
-            endChapter = draftChapter
-            endAyah = draftAyah
-            enforceOrder(changedStart: false)
-        case .repetitions:
-            repetitions = draftRepetitions
+    private func sheetTitle(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.homePrimary)
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.top, Theme.spacingMd)
+    }
+
+    private func verseSheet(
+        title: String,
+        chapter: Binding<Int>,
+        ayah: Binding<Int>,
+        ayahCount: Int,
+        isStart: Bool
+    ) -> some View {
+        VStack(spacing: Theme.spacingSm) {
+            sheetTitle(title)
+            Text(env.loader.surah(chapter.wrappedValue)?.nameSimple ?? "")
+                .font(Theme.homeSecondary)
+                .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: Theme.spacingMd) {
+                Picker("Surah", selection: chapter) {
+                    ForEach(env.loader.chapters, id: \.id) { surah in
+                        Text("\(surah.id) · \(surah.nameSimple)").tag(surah.id)
+                    }
+                }
+                .pickerStyle(.wheel)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+
+                Picker("Ayah", selection: ayah) {
+                    ForEach(1...max(1, ayahCount), id: \.self) { number in
+                        Text("\(number)").tag(number)
+                    }
+                }
+                .pickerStyle(.wheel)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+            }
         }
-        sheet = nil
+        .onChange(of: chapter.wrappedValue) { _, newChapter in
+            let count = env.loader.surah(newChapter)?.versesCount ?? 1
+            if isStart {
+                startAyah = min(startAyah, count)
+                enforceOrder(changedStart: true)
+            } else {
+                endAyah = min(endAyah, count)
+                enforceOrder(changedStart: false)
+            }
+        }
+        .onChange(of: ayah.wrappedValue) { _, _ in
+            enforceOrder(changedStart: isStart)
+        }
     }
 
     private var reciterMenu: some View {

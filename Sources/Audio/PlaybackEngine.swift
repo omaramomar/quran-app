@@ -327,7 +327,9 @@ final class PlaybackEngine: ObservableObject {
         // surah) and `retry()` have no such follow-up.
         resumeTransport()
 
-        if atMs > 0 { seek(toMs: atMs) }
+        // Internal start offset: must not go through `seek(toMs:)`, which is
+        // the *manual* seek path and clears the range that was just armed.
+        if atMs > 0 { seekPlayback(toMs: atMs) }
     }
 
     func togglePlayPause() {
@@ -377,13 +379,21 @@ final class PlaybackEngine: ObservableObject {
     /// the seek fails.
     func seek(toMs: Int) {
         guard chapter != nil else { return }
-        var target = max(0, toMs)
-        if durationMs > 0 { target = min(target, durationMs) }
-
         // A manual seek replaces a one-shot ayah limit / range.
         stopAtMs = nil
         playbackRange = nil
         rangePassesLeft = 0
+        seekPlayback(toMs: toMs)
+    }
+
+    /// Moves the playhead without touching any active stop limit or range.
+    /// Used by the manual `seek(toMs:)` after it has cleared them, and by
+    /// `play`/`restartRange` to land on a range's first verse.
+    private func seekPlayback(toMs: Int) {
+        guard chapter != nil else { return }
+        var target = max(0, toMs)
+        if durationMs > 0 { target = min(target, durationMs) }
+
         positionMs = target
         if !ranges.isEmpty {
             currentAyah = TimingLookup.ayah(atMs: target, in: ranges)
