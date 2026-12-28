@@ -248,7 +248,8 @@ final class AppEnvironment: ObservableObject {
         reciter: Int? = nil,
         atMs: Int = 0,
         stopAfterMs: Int? = nil,
-        range: PlaybackRange? = nil
+        range: PlaybackRange? = nil,
+        repetitions: Int = 1
     ) {
         let reciterID = reciter ?? settings.reciterID
         let resolved = source.resolve(reciter: reciterID,
@@ -275,7 +276,8 @@ final class AppEnvironment: ObservableObject {
             resolved: resolved,
             atMs: atMs,
             stopAfterMs: stopAfterMs,
-            range: range
+            range: range,
+            repetitions: repetitions
         )
 
         // The engine reports an unavailable chapter itself. Nothing else may
@@ -294,11 +296,17 @@ final class AppEnvironment: ObservableObject {
     /// Plays a continuous verse range with the requested reciter, starting at
     /// `startAyah` and stopping at the end of `endAyah` (the engine enforces
     /// the stop and walks across surahs when the range spans more than one).
-    func play(range: PlaybackRange, reciter: Int) {
+    func play(range: PlaybackRange, reciter: Int, repetitions: Int = 1) {
         guard range.isValid else { return }
         let startMs = loader.timings(reciter: reciter, chapter: range.startChapter)
             .flatMap { TimingLookup.startMs(ofAyah: range.startAyah, in: $0.ranges) } ?? 0
-        play(chapter: range.startChapter, reciter: reciter, atMs: startMs, range: range)
+        play(
+            chapter: range.startChapter,
+            reciter: reciter,
+            atMs: startMs,
+            range: range,
+            repetitions: repetitions
+        )
     }
 
     /// Restores the last listening position (spec §3.6, `resumeChapter`).
