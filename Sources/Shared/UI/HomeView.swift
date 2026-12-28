@@ -26,6 +26,7 @@ struct HomeView: View {
             .padding(.bottom, Theme.homeSectionGap)
         }
         .scrollIndicators(.hidden)
+        .hideChromeOnScroll(env: env)
         .parallaxBackground()
         .navigationTitle("Home")
     }

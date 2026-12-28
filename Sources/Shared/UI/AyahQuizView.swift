@@ -36,6 +36,7 @@ struct AyahQuizView: View {
             }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
+            .hideChromeOnScroll(env: env)
         }
         .background(Theme.bgPrimary.ignoresSafeArea())
         .navigationTitle("Guess the Ayah")
