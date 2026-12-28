@@ -295,7 +295,7 @@ struct NowPlayingView: View {
             usesNativeInteraction: false,
             label: engine.isPlaying || engine.isBuffering ? "Pause" : "Play"
         ) {
-            engine.togglePlayPause()
+            env.togglePlayback()
         }
         // The same symbol replace the mini-player pill uses, so the two play
         // controls animate as one component.

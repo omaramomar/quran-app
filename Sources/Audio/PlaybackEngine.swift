@@ -108,7 +108,8 @@ final class PlaybackEngine: ObservableObject {
     private var seekGeneration = 0
     /// One-shot position limit for "play a single ayah" or a verse range: when
     /// a tick reaches it the transport pauses instead of continuing past the
-    /// requested end. Cleared by any manual transport action or new `play`.
+    /// requested end. Kept across a user pause so resuming stays inside the
+    /// range; cleared by any manual transport action or new `play`.
     private var stopAtMs: Int?
     /// When set, reaching the end of a surah continues into the next one until
     /// `endChapter` / `endAyah` is reached, instead of walking the whole mushaf.
@@ -116,6 +117,15 @@ final class PlaybackEngine: ObservableObject {
     /// Full passes still to play, counting the active one. When it hits zero
     /// at the ending verse, playback stops instead of starting another pass.
     private var rangePassesLeft = 0
+    /// True while a verse range is armed on the loaded item (including while
+    /// paused inside it).
+    var isRangeActive: Bool { playbackRange != nil }
+    /// True after the final pass of a range finished; the next Play restarts
+    /// the range instead of resuming past its end. Cleared by a new play/seek.
+    private(set) var isRangeComplete = false
+    /// Set by `AppEnvironment` so lock-screen Play follows the same
+    /// range-armed logic as the in-app transport controls.
+    var remotePlayHandler: (() -> Void)?
     private var sleepTimer: Timer?
     private var sleepDeadline: Date?
     private var fadeTimer: Timer?
@@ -257,7 +267,8 @@ final class PlaybackEngine: ObservableObject {
             if let range = playbackRange, rangePassesLeft > 1 {
                 restartRange(range, passesLeft: rangePassesLeft - 1)
             } else {
-                pauseTransport()
+                if playbackRange != nil { isRangeComplete = true }
+                pauseTransport(clearLimits: true)
             }
             return
         }
@@ -291,6 +302,7 @@ final class PlaybackEngine: ObservableObject {
         stopAtMs = stopAfterMs
         playbackRange = range
         rangePassesLeft = range == nil ? 0 : max(1, repetitions)
+        isRangeComplete = false
 
         let timings = loader.timings(reciter: reciter, chapter: chapter)
         self.reciterID = reciter
@@ -339,7 +351,7 @@ final class PlaybackEngine: ObservableObject {
         // issue a second load and leave the user no way to stop a stalled
         // stream.
         if isPlaying || isBuffering {
-            pauseTransport()
+            pauseTransport(clearLimits: false)
             return
         }
         if errorMessage != nil {
@@ -366,7 +378,7 @@ final class PlaybackEngine: ObservableObject {
 
     func pause() {
         guard chapter != nil else { return }
-        pauseTransport()
+        pauseTransport(clearLimits: false)
     }
 
     /// Spec §3.3: zero-tolerance seeks, so the audio and the highlighted ayah
@@ -383,6 +395,7 @@ final class PlaybackEngine: ObservableObject {
         stopAtMs = nil
         playbackRange = nil
         rangePassesLeft = 0
+        isRangeComplete = false
         seekPlayback(toMs: toMs)
     }
 
@@ -510,11 +523,13 @@ final class PlaybackEngine: ObservableObject {
 
     // MARK: - Private transport
 
-    private func pauseTransport() {
+    private func pauseTransport(clearLimits: Bool = true) {
         cancelSleepFade()
-        stopAtMs = nil
-        playbackRange = nil
-        rangePassesLeft = 0
+        if clearLimits {
+            stopAtMs = nil
+            playbackRange = nil
+            rangePassesLeft = 0
+        }
         player.pause()
         // Immediate, not left to KVO: pausing is synchronous, and the icon
         // should not lag the finger. KVO will confirm the same values.
@@ -577,7 +592,8 @@ final class PlaybackEngine: ObservableObject {
                 if rangePassesLeft > 1 {
                     restartRange(range, passesLeft: rangePassesLeft - 1)
                 } else {
-                    pauseTransport()
+                    isRangeComplete = true
+                    pauseTransport(clearLimits: true)
                 }
             } else {
                 jump(
@@ -641,7 +657,7 @@ final class PlaybackEngine: ObservableObject {
         fadeTimer?.invalidate()
         fadeTimer = nil
         player.volume = 1
-        pauseTransport()
+        pauseTransport(clearLimits: false)
     }
 
     /// A running fade must never pause audio the user just started, and must
@@ -672,6 +688,7 @@ final class PlaybackEngine: ObservableObject {
         stopAtMs = nil
         playbackRange = nil
         rangePassesLeft = 0
+        isRangeComplete = false
         seekGeneration &+= 1
     }
 
@@ -772,7 +789,11 @@ final class PlaybackEngine: ObservableObject {
         // this to `togglePlayPause()` would pause it, turning the lock-screen
         // Play button into a stop button while the lock screen shows Play.
         guard !isPlaying, !isBuffering else { return }
-        togglePlayPause()
+        if let remotePlayHandler {
+            remotePlayHandler()
+        } else {
+            togglePlayPause()
+        }
     }
 
     private func updateNowPlayingInfo() {

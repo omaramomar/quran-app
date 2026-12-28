@@ -51,6 +51,20 @@ final class AppEnvironment: ObservableObject {
         case nowPlaying
     }
 
+    /// Home's Playback Settings: the verse stretch, reciter and repetition
+    /// count the main transport plays. Kept on the environment rather than in
+    /// the view so switching tabs or recreating Home never loses the setup,
+    /// and so the pill/Now Playing play button can launch it after the
+    /// dedicated Play range row was removed.
+    struct RangeSettings: Equatable {
+        var startChapter: Int
+        var startAyah: Int
+        var endChapter: Int
+        var endAyah: Int
+        var reciterID: Int
+        var repetitions: Int
+    }
+
     @Published var tab: Tab = .home
     @Published var cover: Cover?
     /// Shared chrome visibility: a double tap or a downward scroll hides the
@@ -62,6 +76,19 @@ final class AppEnvironment: ObservableObject {
     /// Bottom-bar configuration, owned here so switching tabs never resets
     /// whether the player is long or the navigation pill is long.
     @Published var barExpanded = false
+
+    /// Home's configured verse range, reciter and repetition count.
+    @Published var rangeSettings: RangeSettings
+    /// Guess the Ayah's inclusive surah range, kept here so switching tabs
+    /// never loses the selection the player chose.
+    @Published var quizStartChapter: Int
+    @Published var quizEndChapter: Int
+    /// The range the loaded item was started with, if any.
+    private var activeRange: RangeSettings?
+    /// Set when Home's range settings change: the next Play from the main
+    /// transport starts the freshly configured range instead of resuming the
+    /// previous item.
+    private var pendingRangeStart = false
 
     /// Synced Text (spec §7) is a sheet over Now Playing, so its presentation
     /// lives on the environment the same way the cover does.
@@ -130,6 +157,23 @@ final class AppEnvironment: ObservableObject {
         self.history = history
         self.source = source
         self.settings = sanitized
+
+        let rangeChapter = sanitized.resumeChapter
+        let rangeAyahCount = loader.surah(rangeChapter)?.versesCount ?? 1
+        self.rangeSettings = RangeSettings(
+            startChapter: rangeChapter,
+            startAyah: 1,
+            endChapter: rangeChapter,
+            endAyah: rangeAyahCount,
+            reciterID: loader.reciter(97) != nil ? 97 : sanitized.reciterID,
+            repetitions: 1
+        )
+        self.quizStartChapter = 1
+        self.quizEndChapter = max(1, loader.chapters.count)
+
+        // Lock-screen Play must follow the same range-armed logic as the
+        // in-app transport buttons.
+        engine.remotePlayHandler = { [weak self] in self?.togglePlayback() }
 
         engine.setRate(sanitized.rate)
         engine.setRepeatMode(sanitized.repeatMode)
@@ -286,11 +330,101 @@ final class AppEnvironment: ObservableObject {
         // event that did not happen.
         if case .unavailable = resolved { return }
 
+        if let range {
+            activeRange = RangeSettings(
+                startChapter: range.startChapter,
+                startAyah: range.startAyah,
+                endChapter: range.endChapter,
+                endAyah: range.endAyah,
+                reciterID: reciterID,
+                repetitions: repetitions
+            )
+        } else {
+            activeRange = nil
+        }
+        pendingRangeStart = false
+
         update { settings in
             settings.reciterID = reciterID
             settings.resumeChapter = chapter
             settings.resumeMs = 0
         }
+    }
+
+    /// Mutates Home's Playback Settings, clamped to valid surah/ayah bounds and
+    /// kept ordered. Any change arms the next Play from the main transport.
+    func updateRange(_ mutate: (inout RangeSettings) -> Void) {
+        var next = rangeSettings
+        mutate(&next)
+        let maxChapter = loader.chapters.count
+        next.startChapter = min(max(1, next.startChapter), maxChapter)
+        next.endChapter = min(max(1, next.endChapter), maxChapter)
+        let startCount = loader.surah(next.startChapter)?.versesCount ?? 1
+        let endCount = loader.surah(next.endChapter)?.versesCount ?? 1
+        next.startAyah = min(max(1, next.startAyah), startCount)
+        next.endAyah = min(max(1, next.endAyah), endCount)
+        if next.endChapter < next.startChapter
+            || (next.endChapter == next.startChapter && next.endAyah < next.startAyah) {
+            next.endChapter = next.startChapter
+            next.endAyah = next.startAyah
+        }
+        next.repetitions = min(max(1, next.repetitions), 30)
+        guard next != rangeSettings else { return }
+        rangeSettings = next
+        pendingRangeStart = true
+    }
+
+    /// Moves Guess the Ayah's surah range, keeping start at or before end:
+    /// moving the start past the end drags the end with it and vice versa.
+    func updateQuizRange(start: Int? = nil, end: Int? = nil) {
+        let maxChapter = max(1, loader.chapters.count)
+        var nextStart = quizStartChapter
+        var nextEnd = quizEndChapter
+        if let start { nextStart = min(max(1, start), maxChapter) }
+        if let end { nextEnd = min(max(1, end), maxChapter) }
+        if nextStart > nextEnd {
+            if start != nil { nextEnd = nextStart } else { nextStart = nextEnd }
+        }
+        guard nextStart != quizStartChapter || nextEnd != quizEndChapter else { return }
+        quizStartChapter = nextStart
+        quizEndChapter = nextEnd
+    }
+
+    /// Starts the range configured in Home's Playback Settings.
+    func playArmedRange() {
+        let configured = rangeSettings
+        let range = PlaybackRange(
+            startChapter: configured.startChapter,
+            startAyah: configured.startAyah,
+            endChapter: configured.endChapter,
+            endAyah: configured.endAyah
+        )
+        guard range.isValid else { return }
+        play(
+            range: range,
+            reciter: configured.reciterID,
+            repetitions: configured.repetitions
+        )
+    }
+
+    /// The main transport's play/pause button (pill, Now Playing, lock screen).
+    /// Pausing leaves the active range intact so Play resumes inside it; after
+    /// the last pass the next Play starts the range again; after Home's range
+    /// settings change, the next Play starts the new range.
+    func togglePlayback() {
+        if engine.isPlaying || engine.isBuffering {
+            engine.togglePlayPause()
+            return
+        }
+        if !engine.isLoaded || pendingRangeStart {
+            playArmedRange()
+            return
+        }
+        if let activeRange, activeRange == rangeSettings, engine.isRangeComplete {
+            playArmedRange()
+            return
+        }
+        engine.togglePlayPause()
     }
 
     /// Plays a continuous verse range with the requested reciter, starting at
@@ -308,6 +442,9 @@ final class AppEnvironment: ObservableObject {
             repetitions: repetitions
         )
     }
+
+    // `updateRange`, `playArmedRange` and `togglePlayback` live above, next
+    // to the Playback entry points they dispatch to.
 
     /// Restores the last listening position (spec §3.6, `resumeChapter`).
     ///

@@ -295,7 +295,7 @@ struct UnifiedControlPill: View {
             label: engine.isPlaying || engine.isBuffering ? "Pause" : "Play"
         ) {
             Self.transportFeedback.impactOccurred(intensity: 0.7)
-            engine.togglePlayPause()
+            env.togglePlayback()
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: engine.isPlaying)
     }

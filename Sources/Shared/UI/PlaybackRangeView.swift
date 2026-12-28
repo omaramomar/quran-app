@@ -2,19 +2,15 @@ import QuranCore
 import SwiftUI
 
 /// Home's "Playback Settings": scroll-wheel pickers for the starting verse,
-/// ending verse and repetition count, a short reciter menu, and Play range.
-/// Picker sheets apply their selection live — there is no Done button; swipe
-/// the sheet away when finished. The engine walks across surahs and stops after
-/// the requested number of full passes through the range.
+/// ending verse and repetition count, plus a short reciter menu.
+///
+/// The values live on `AppEnvironment` so the main transport's Play button
+/// (pill, Now Playing, lock screen) starts the configured range; there is no
+/// separate Play range row. Picker sheets apply their selection live — swipe
+/// the sheet down when finished. The engine walks across surahs and stops
+/// after the requested number of full passes through the range.
 struct PlaybackRangeView: View {
     @ObservedObject var env: AppEnvironment
-
-    @State private var startChapter: Int
-    @State private var startAyah: Int
-    @State private var endChapter: Int
-    @State private var endAyah: Int
-    @State private var reciterID: Int
-    @State private var repetitions = 1
 
     @State private var sheet: Sheet?
 
@@ -23,16 +19,7 @@ struct PlaybackRangeView: View {
         var id: Int { rawValue }
     }
 
-    init(env: AppEnvironment) {
-        self.env = env
-        let chapter = env.settings.resumeChapter
-        let ayahCount = env.loader.surah(chapter)?.versesCount ?? 1
-        _startChapter = State(initialValue: chapter)
-        _startAyah = State(initialValue: 1)
-        _endChapter = State(initialValue: chapter)
-        _endAyah = State(initialValue: ayahCount)
-        _reciterID = State(initialValue: env.loader.reciter(97) != nil ? 97 : env.settings.reciterID)
-    }
+    private var config: AppEnvironment.RangeSettings { env.rangeSettings }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.homeItemGap) {
@@ -46,15 +33,15 @@ struct PlaybackRangeView: View {
 
             field(
                 label: "Starting Verse",
-                value: "\(env.loader.surah(startChapter)?.nameSimple ?? "") - \(startChapter):\(startAyah)"
+                value: "\(surahName(config.startChapter)) - \(config.startChapter):\(config.startAyah)"
             ) { sheet = .start }
             field(
                 label: "Ending Verse",
-                value: "\(env.loader.surah(endChapter)?.nameSimple ?? "") - \(endChapter):\(endAyah)"
+                value: "\(surahName(config.endChapter)) - \(config.endChapter):\(config.endAyah)"
             ) { sheet = .end }
             field(
                 label: "Repetitions",
-                value: "\(repetitions) \(repetitions == 1 ? "time" : "times")"
+                value: "\(config.repetitions) \(config.repetitions == 1 ? "time" : "times")"
             ) { sheet = .repetitions }
 
             Text("Reciter")
@@ -63,7 +50,6 @@ struct PlaybackRangeView: View {
                 .padding(.top, Theme.spacingSm)
 
             reciterMenu
-            playRangeRow
         }
         .sheet(item: $sheet) { active in
             sheetContent(active)
@@ -74,13 +60,17 @@ struct PlaybackRangeView: View {
         }
     }
 
+    private func surahName(_ chapter: Int) -> String {
+        env.loader.surah(chapter)?.nameSimple ?? ""
+    }
+
     @ViewBuilder
     private func sheetContent(_ active: Sheet) -> some View {
         switch active {
         case .repetitions:
             VStack(spacing: Theme.spacingMd) {
                 sheetTitle("Repetitions")
-                Picker("Repetitions", selection: $repetitions) {
+                Picker("Repetitions", selection: repetitionsBinding) {
                     ForEach(1...30, id: \.self) { count in
                         Text("\(count) \(count == 1 ? "time" : "times")").tag(count)
                     }
@@ -93,18 +83,16 @@ struct PlaybackRangeView: View {
         case .start:
             verseSheet(
                 title: "Starting Verse",
-                chapter: $startChapter,
-                ayah: $startAyah,
-                ayahCount: env.loader.surah(startChapter)?.versesCount ?? 1,
-                isStart: true
+                chapter: config.startChapter,
+                chapterBinding: startChapterBinding,
+                ayahBinding: startAyahBinding
             )
         case .end:
             verseSheet(
                 title: "Ending Verse",
-                chapter: $endChapter,
-                ayah: $endAyah,
-                ayahCount: env.loader.surah(endChapter)?.versesCount ?? 1,
-                isStart: false
+                chapter: config.endChapter,
+                chapterBinding: endChapterBinding,
+                ayahBinding: endAyahBinding
             )
         }
     }
@@ -118,18 +106,18 @@ struct PlaybackRangeView: View {
 
     private func verseSheet(
         title: String,
-        chapter: Binding<Int>,
-        ayah: Binding<Int>,
-        ayahCount: Int,
-        isStart: Bool
+        chapter: Int,
+        chapterBinding: Binding<Int>,
+        ayahBinding: Binding<Int>
     ) -> some View {
-        VStack(spacing: Theme.spacingSm) {
+        let ayahCount = env.loader.surah(chapter)?.versesCount ?? 1
+        return VStack(spacing: Theme.spacingSm) {
             sheetTitle(title)
-            Text(env.loader.surah(chapter.wrappedValue)?.nameSimple ?? "")
+            Text(surahName(chapter))
                 .font(Theme.homeSecondary)
                 .foregroundStyle(Theme.textSecondary)
             HStack(spacing: Theme.spacingMd) {
-                Picker("Surah", selection: chapter) {
+                Picker("Surah", selection: chapterBinding) {
                     ForEach(env.loader.chapters, id: \.id) { surah in
                         Text("\(surah.id) · \(surah.nameSimple)").tag(surah.id)
                     }
@@ -138,7 +126,7 @@ struct PlaybackRangeView: View {
                 .labelsHidden()
                 .frame(maxWidth: .infinity)
 
-                Picker("Ayah", selection: ayah) {
+                Picker("Ayah", selection: ayahBinding) {
                     ForEach(1...max(1, ayahCount), id: \.self) { number in
                         Text("\(number)").tag(number)
                     }
@@ -148,32 +136,26 @@ struct PlaybackRangeView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .onChange(of: chapter.wrappedValue) { _, newChapter in
-            let count = env.loader.surah(newChapter)?.versesCount ?? 1
-            if isStart {
-                startAyah = min(startAyah, count)
-                enforceOrder(changedStart: true)
-            } else {
-                endAyah = min(endAyah, count)
-                enforceOrder(changedStart: false)
-            }
-        }
-        .onChange(of: ayah.wrappedValue) { _, _ in
-            enforceOrder(changedStart: isStart)
-        }
     }
 
     private var reciterMenu: some View {
         Menu {
             ForEach(playableReciters, id: \.id) { option in
-                if option.id == reciterID {
-                    Label(option.displayName, systemImage: "checkmark")
-                } else {
-                    Text(option.displayName)
+                Button {
+                    env.updateRange { $0.reciterID = option.id }
+                } label: {
+                    if option.id == config.reciterID {
+                        Label(option.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(option.displayName)
+                    }
                 }
             }
         } label: {
-            field(label: "Reciter", value: env.loader.reciter(reciterID)?.displayName ?? "")
+            fieldLabel(
+                title: "Reciter",
+                value: env.loader.reciter(config.reciterID)?.displayName ?? ""
+            )
         }
         .buttonStyle(.plain)
     }
@@ -185,87 +167,102 @@ struct PlaybackRangeView: View {
         }
     }
 
-    private var playRangeRow: some View {
-        Button {
-            env.play(
-                range: PlaybackRange(
-                    startChapter: startChapter,
-                    startAyah: startAyah,
-                    endChapter: endChapter,
-                    endAyah: endAyah
-                ),
-                reciter: reciterID,
-                repetitions: repetitions
-            )
-        } label: {
-            HStack(spacing: Theme.spacingSm) {
-                Image(systemName: "play.fill")
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textPrimary)
-                Text("Play range")
-                    .font(Theme.homePrimary)
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 0)
-                Text("\(startChapter):\(startAyah) – \(endChapter):\(endAyah)")
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Theme.hairline).frame(height: 1)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            "Play \(startChapter):\(startAyah) to \(endChapter):\(endAyah), "
-            + "\(repetitions) \(repetitions == 1 ? "time" : "times")"
+    // MARK: - Bindings into the environment's range settings
+
+    private var startChapterBinding: Binding<Int> {
+        Binding(get: { config.startChapter }, set: { setStart(chapter: $0) })
+    }
+
+    private var startAyahBinding: Binding<Int> {
+        Binding(get: { config.startAyah }, set: { setStart(ayah: $0) })
+    }
+
+    private var endChapterBinding: Binding<Int> {
+        Binding(get: { config.endChapter }, set: { setEnd(chapter: $0) })
+    }
+
+    private var endAyahBinding: Binding<Int> {
+        Binding(get: { config.endAyah }, set: { setEnd(ayah: $0) })
+    }
+
+    private var repetitionsBinding: Binding<Int> {
+        Binding(
+            get: { config.repetitions },
+            set: { value in env.updateRange { $0.repetitions = value } }
         )
     }
+
+    private func setStart(chapter: Int? = nil, ayah: Int? = nil) {
+        var next = config
+        if let chapter {
+            next.startChapter = min(max(1, chapter), env.loader.chapters.count)
+            let count = env.loader.surah(next.startChapter)?.versesCount ?? 1
+            next.startAyah = min(max(1, next.startAyah), count)
+        }
+        if let ayah {
+            let count = env.loader.surah(next.startChapter)?.versesCount ?? 1
+            next.startAyah = min(max(1, ayah), count)
+        }
+        if next.startChapter > next.endChapter
+            || (next.startChapter == next.endChapter && next.startAyah > next.endAyah) {
+            next.endChapter = next.startChapter
+            next.endAyah = next.startAyah
+        }
+        env.updateRange { $0 = next }
+    }
+
+    private func setEnd(chapter: Int? = nil, ayah: Int? = nil) {
+        var next = config
+        if let chapter {
+            next.endChapter = min(max(1, chapter), env.loader.chapters.count)
+            let count = env.loader.surah(next.endChapter)?.versesCount ?? 1
+            next.endAyah = min(max(1, next.endAyah), count)
+        }
+        if let ayah {
+            let count = env.loader.surah(next.endChapter)?.versesCount ?? 1
+            next.endAyah = min(max(1, ayah), count)
+        }
+        if next.endChapter < next.startChapter
+            || (next.endChapter == next.startChapter && next.endAyah < next.startAyah) {
+            next.startChapter = next.endChapter
+            next.startAyah = next.endAyah
+        }
+        env.updateRange { $0 = next }
+    }
+
+    // MARK: - Field chrome
 
     private func field(
         label: String,
         value: String,
-        action: @escaping () -> Void = {}
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: Theme.spacingSm) {
-                Text(label)
-                    .font(Theme.homePrimary)
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: Theme.spacingSm)
-                Text(value)
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(Theme.homeSecondary.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .padding(.horizontal, Theme.spacingMd)
-            .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(Theme.rangeFieldBorder, lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            fieldLabel(title: label, value: value)
         }
         .buttonStyle(.plain)
     }
 
-    /// Keep the range ordered without disabling either picker: moving one end
-    /// past the other carries the opposite end along with it.
-    private func enforceOrder(changedStart: Bool) {
-        let startBeforeEnd = startChapter < endChapter
-            || (startChapter == endChapter && startAyah <= endAyah)
-        guard !startBeforeEnd else { return }
-        if changedStart {
-            endChapter = startChapter
-            endAyah = startAyah
-        } else {
-            startChapter = endChapter
-            startAyah = endAyah
+    private func fieldLabel(title: String, value: String) -> some View {
+        HStack(spacing: Theme.spacingSm) {
+            Text(title)
+                .font(Theme.homePrimary)
+                .foregroundStyle(Theme.textPrimary)
+            Spacer(minLength: Theme.spacingSm)
+            Text(value)
+                .font(Theme.homeSecondary)
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(Theme.homeSecondary.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
         }
+        .padding(.horizontal, Theme.spacingMd)
+        .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .strokeBorder(Theme.rangeFieldBorder, lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }

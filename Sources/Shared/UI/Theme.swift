@@ -25,6 +25,8 @@ enum Theme {
     static let reciterListAvatar: CGFloat = 68
     static let reciterRowName = Font.system(size: 18, weight: .regular)
     static let pinnedGreen = Color(red: 0.13, green: 0.84, blue: 0.36)
+    /// Wrong-answer feedback in Guess the Ayah.
+    static let answerWrong = Color(red: 0.96, green: 0.30, blue: 0.27)
     static let pinIconSize: CGFloat = 12
     static let podcastBadgeSize: CGFloat = 28
 
