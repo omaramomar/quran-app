@@ -1,34 +1,32 @@
 import QuranCore
 import SwiftUI
+import UIKit
 
 /// "Guess the Ayah": a random Uthmani ayah from the selected surah range is
 /// shown and the player picks its surah from five options. Every ayah comes
 /// from the bundled Quran data, and the correct surah is always one of the
 /// five.
 ///
-/// Feedback lights the chosen row green or red, then the quiz moves on to the
-/// next ayah on its own. The Listen row plays the ayah on a private player
-/// that is not the main transport, so nothing on screen — no pill, no Now
-/// Playing, no transport control — can give the surah away.
+/// Feedback lights the chosen row green or red (wrong picks shake), reveals
+/// the correct surah with its ayah number underneath, then the quiz moves on
+/// to the next ayah on its own. The Listen row plays the ayah on a private
+/// player that is not the main transport, so nothing on screen can give the
+/// surah away.
 struct AyahQuizView: View {
     @ObservedObject var env: AppEnvironment
     @StateObject private var audio = QuizAyahPlayer()
 
-    @State private var round: Round
+    @State private var round: Round?
     @State private var chosenID: Int?
     @State private var correctCount = 0
     @State private var answeredCount = 0
     @State private var sheet: RangeSheet?
     @State private var advanceTask: Task<Void, Never>?
+    @State private var shakeTrigger = 0
 
     private enum RangeSheet: Int, Identifiable {
         case start, end
         var id: Int { rawValue }
-    }
-
-    init(env: AppEnvironment) {
-        self.env = env
-        _round = State(initialValue: Self.makeRound(env: env, excluding: nil))
     }
 
     var body: some View {
@@ -37,9 +35,11 @@ struct AyahQuizView: View {
                 VStack(alignment: .leading, spacing: Theme.homeSectionGap) {
                     scoreLine
                     rangeSection
-                    ayahBlock(proxy.size.width)
-                    listenToAyahRow
-                    optionsSection
+                    if let round {
+                        ayahBlock(round, proxy.size.width)
+                        listenToAyahRow(round)
+                        optionsSection(round)
+                    }
                 }
                 .padding(.horizontal, Theme.spacingScreen)
                 .padding(.top, Theme.homeTopInset)
@@ -58,6 +58,7 @@ struct AyahQuizView: View {
                 .presentationDetents([.height(320)])
                 .presentationDragIndicator(.visible)
         }
+        .onAppear { ensureRound() }
         .onChange(of: env.quizStartChapter) { _, _ in restartForRange() }
         .onChange(of: env.quizEndChapter) { _, _ in restartForRange() }
         .onDisappear {
@@ -131,7 +132,7 @@ struct AyahQuizView: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuizPressStyle())
         .accessibilityLabel("\(label) surah")
         .accessibilityValue(surahName(chapter))
         .accessibilityHint("Choose the surah range the ayah is drawn from")
@@ -178,35 +179,26 @@ struct AyahQuizView: View {
 
     // MARK: - Ayah
 
-    private func ayahBlock(_ width: CGFloat) -> some View {
-        VStack(alignment: .trailing, spacing: Theme.homeItemGap) {
-            Text(round.prompt.text)
-                .font(Theme.quizAyahFont(for: width))
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.trailing)
-                .lineSpacing(Theme.spacingSm)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-
-            if chosenID != nil {
-                Text("\(answerSurah.nameSimple) • Ayah \(round.prompt.ayahIndex + 1)")
-                    .font(Theme.homeSecondary)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+    private func ayahBlock(_ round: Round, _ width: CGFloat) -> some View {
+        Text(round.prompt.text)
+            .font(Theme.quizAyahFont(for: width))
+            .foregroundStyle(Theme.textPrimary)
+            .multilineTextAlignment(.trailing)
+            .lineSpacing(Theme.spacingSm)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.vertical, Theme.homeItemGap)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.hairline).frame(height: 1)
             }
-        }
-        .padding(.vertical, Theme.homeItemGap)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.hairline).frame(height: 1)
-        }
-        .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .combine)
     }
 
     /// Plays this exact ayah with Yasser Al-Dosari (97) on the quiz's own
     /// player, seeking to the ayah's start and stopping before the next verse
     /// begins. Play-only: there is no pause control or track title to expose
     /// the surah while the question is still open.
-    private var listenToAyahRow: some View {
-        Button(action: listenToAyah) {
+    private func listenToAyahRow(_ round: Round) -> some View {
+        Button { listenToAyah(round) } label: {
             HStack(spacing: Theme.spacingMd) {
                 Image(systemName: audio.isPlaying ? "speaker.wave.2.fill" : "play.fill")
                     .font(Theme.homeSecondary)
@@ -222,11 +214,11 @@ struct AyahQuizView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuizPressStyle())
         .accessibilityLabel("Listen to this ayah by Yasser Al-Dosari")
     }
 
-    private func listenToAyah() {
+    private func listenToAyah(_ round: Round) {
         let reciterID = 97
         let chapter = round.prompt.chapter
         let ayah = round.prompt.ayahIndex + 1
@@ -256,89 +248,121 @@ struct AyahQuizView: View {
 
     // MARK: - Options
 
-    private var optionsSection: some View {
+    private func optionsSection(_ round: Round) -> some View {
         VStack(alignment: .leading, spacing: Theme.homeItemGap) {
             SectionLabel(text: "Choose the surah")
             VStack(spacing: 0) {
                 ForEach(round.options, id: \.id) { option in
-                    optionRow(option)
+                    optionRow(option, round: round)
                 }
             }
         }
     }
 
-    private func optionRow(_ surah: Surah) -> some View {
+    private func optionRow(_ surah: Surah, round: Round) -> some View {
         let revealed = chosenID != nil
         let isAnswer = surah.id == round.prompt.chapter
         let isChosen = chosenID == surah.id
-        let fill: Color? = revealed && isChosen
-            ? (isAnswer ? Theme.pinnedGreen : Theme.answerWrong)
+        let isWrongPick = revealed && isChosen && !isAnswer
+        // The correct row always lights green once the answer is revealed,
+        // whether the player picked it or not. A wrong pick lights red.
+        let fill: Color? = revealed
+            ? (isAnswer ? Theme.pinnedGreen : (isChosen ? Theme.answerWrong : nil))
             : nil
         let textColor: Color = fill != nil
             ? Color.white
             : (revealed && isAnswer ? Theme.pinnedGreen : Theme.textPrimary)
-        return Button { choose(surah) } label: {
+        return Button { choose(surah, round: round) } label: {
             HStack(spacing: Theme.spacingMd) {
-                Text(surah.nameSimple)
-                    .font(Theme.homePrimary)
-                    .foregroundStyle(textColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(surah.nameSimple)
+                        .font(Theme.homePrimary)
+                        .foregroundStyle(textColor)
+                    if revealed && isAnswer {
+                        Text("Ayah \(round.prompt.ayahIndex + 1)")
+                            .font(Theme.homeSecondary)
+                            .foregroundStyle(Color.white.opacity(0.9))
+                    }
+                }
                 Spacer(minLength: 0)
                 if revealed && isAnswer {
                     Image(systemName: "checkmark")
                         .font(Theme.homeSecondary.weight(.semibold))
-                        .foregroundStyle(fill != nil ? Color.white : Theme.pinnedGreen)
-                } else if revealed && isChosen {
+                        .foregroundStyle(Color.white)
+                } else if isWrongPick {
                     Image(systemName: "xmark")
                         .font(Theme.homeSecondary.weight(.semibold))
                         .foregroundStyle(Color.white)
                 }
             }
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: Theme.homeRowHeight, alignment: .leading)
             .background {
-                if let fill {
-                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                        .fill(fill)
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, -Theme.spacingSm)
-                }
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(fill ?? Color.clear)
+                    .shadow(
+                        color: (fill ?? Color.clear).opacity(fill == nil ? 0 : 0.55),
+                        radius: fill == nil ? 0 : 10
+                    )
+                    .padding(.horizontal, -Theme.spacingSm)
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(Theme.hairline).frame(height: 1)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuizPressStyle())
         .disabled(revealed)
+        .scaleEffect(fill == nil ? 1 : 1.02)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: chosenID)
+        .keyframeAnimator(initialValue: CGFloat.zero, trigger: shakeTrigger) { content, offset in
+            content.offset(x: isWrongPick ? offset : 0)
+        } keyframes: { _ in
+            KeyframeTrack {
+                CubicKeyframe(-10, duration: 0.05)
+                CubicKeyframe(9, duration: 0.07)
+                CubicKeyframe(-7, duration: 0.06)
+                CubicKeyframe(5, duration: 0.05)
+                CubicKeyframe(-3, duration: 0.04)
+                CubicKeyframe(0, duration: 0.04)
+            }
+        }
         .accessibilityLabel(surah.nameSimple)
         .accessibilityHint(
-            revealed && isAnswer ? "Correct surah" : (revealed && isChosen ? "Your answer, incorrect" : "")
+            revealed && isAnswer
+                ? "Correct surah, Ayah \(round.prompt.ayahIndex + 1)"
+                : (isWrongPick ? "Your answer, incorrect" : "")
         )
     }
 
-    private var answerSurah: Surah {
-        env.loader.surah(round.prompt.chapter)
-            ?? env.loader.chapters.first { $0.id == round.prompt.chapter }
-            ?? Surah(id: 0, nameSimple: "", nameArabic: "", translatedName: "",
-                     versesCount: 0, revelationPlace: "", pages: [])
-    }
-
-    private func choose(_ surah: Surah) {
+    private func choose(_ surah: Surah, round: Round) {
         guard chosenID == nil else { return }
         chosenID = surah.id
         answeredCount += 1
-        if surah.id == round.prompt.chapter { correctCount += 1 }
+        if surah.id == round.prompt.chapter {
+            correctCount += 1
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } else {
+            shakeTrigger += 1
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        }
         advanceTask?.cancel()
         advanceTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 900_000_000)
+            try? await Task.sleep(nanoseconds: 1_150_000_000)
             guard !Task.isCancelled else { return }
             advance()
         }
     }
 
+    private func ensureRound() {
+        guard round == nil else { return }
+        round = Self.makeRound(env: env, excluding: nil)
+    }
+
     private func advance() {
         advanceTask = nil
         audio.stop()
-        round = Self.makeRound(env: env, excluding: round.prompt.key)
+        round = Self.makeRound(env: env, excluding: round?.prompt.key)
         chosenID = nil
     }
 
@@ -365,20 +389,25 @@ struct AyahQuizView: View {
         }))
     }
 
-    /// Candidate ayahs drawn from the surahs in the range. Ayahs long enough
-    /// to be identifiable but short enough to fit comfortably on a phone are
-    /// preferred, so a round is never a one-word verse or a full page of
-    /// script; very short surahs still contribute through the fallback.
-    private static func makePool(
-        _ loader: QuranBundleLoader,
-        from startChapter: Int,
-        through endChapter: Int
-    ) -> [AyahPrompt] {
-        let lower = min(startChapter, endChapter)
-        let upper = max(startChapter, endChapter)
-        var preferred: [AyahPrompt] = []
-        var fallback: [AyahPrompt] = []
-        for surah in loader.chapters where (lower...upper).contains(surah.id) {
+    /// The whole Quran's quiz prompts, trimmed once per launch.
+    ///
+    /// Building this used to happen in `AyahQuizView.init`, which SwiftUI
+    /// re-runs whenever the parent re-renders — on every engine tick, tap and
+    /// scroll — and thousands of Unicode filters per render made the entire
+    /// app crawl. The store is now built once, lazily, the first time the
+    /// quiz opens; every later round is a cheap range filter over it.
+    private enum PromptStore {
+        static var isBuilt = false
+        static var preferred: [Int: [AyahPrompt]] = [:]
+        static var fallback: [Int: [AyahPrompt]] = [:]
+    }
+
+    private static func buildPromptStoreIfNeeded(_ loader: QuranBundleLoader) {
+        guard !PromptStore.isBuilt else { return }
+        PromptStore.isBuilt = true
+        for surah in loader.chapters {
+            var preferred: [AyahPrompt] = []
+            var fallback: [AyahPrompt] = []
             for (index, raw) in loader.verses(chapter: surah.id).enumerated() {
                 let text = displayText(raw)
                 guard text.count >= 8, text.count <= 180 else { continue }
@@ -389,8 +418,29 @@ struct AyahQuizView: View {
                     fallback.append(prompt)
                 }
             }
+            PromptStore.preferred[surah.id] = preferred
+            PromptStore.fallback[surah.id] = fallback
         }
-        return preferred.isEmpty ? fallback : preferred
+    }
+
+    private static func makePool(
+        _ loader: QuranBundleLoader,
+        from startChapter: Int,
+        through endChapter: Int
+    ) -> [AyahPrompt] {
+        buildPromptStoreIfNeeded(loader)
+        let lower = min(startChapter, endChapter)
+        let upper = max(startChapter, endChapter)
+        var pool: [AyahPrompt] = []
+        for chapter in lower...upper {
+            pool.append(contentsOf: PromptStore.preferred[chapter] ?? [])
+        }
+        if pool.isEmpty {
+            for chapter in lower...upper {
+                pool.append(contentsOf: PromptStore.fallback[chapter] ?? [])
+            }
+        }
+        return pool
     }
 
     private static func makeRound(
@@ -429,6 +479,17 @@ struct AyahQuizView: View {
         }
         options.shuffle()
         return Round(prompt: prompt, options: options)
+    }
+}
+
+/// A small press-down scale for the quiz's controls, so a tap always feels
+/// acknowledged even before the answer state changes.
+private struct QuizPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
