@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Fetch strict-murattal reciter data into QuranData/timings/.
 
-Two sources:
+Three sources:
   A) quran.com v4 chapter_recitations (IDs with real per-ayah timestamps):
      97 Yasser Al-Dosari, 88 Mustafa Ismail, 129 Mahmoud Ali Al-Banna.
-  B) Derived timestamps for reciters without quran.com timing data
-     (24 Ali Jaber, 52 Maher Al-Muaiqly): per-ayah HEAD content-lengths of
-     EveryAyah CBR cuts -> cumulative ranges, linearly rescaled to the real
-     per-surah file duration (HEAD + parsed frame bitrate) to cancel
-     encoder-delay drift. Audio comes from the quran.com per-surah URL.
+  B) Derived timestamps for Ali Jaber (24): per-ayah HEAD content-lengths of
+     EveryAyah 64 kbps CBR cuts -> cumulative ranges, linearly rescaled to
+     the real per-surah duration of the 320 kbps archive.org recording.
+  C) Maher Al-Muaiqly (52): quran-pro-content's measured full-surah timings
+     for its archive.org audio item (64 kbps, all 114 surahs).
 
 Output format matches the app loader exactly:
   {"<chapter>": {"ranges": [[from_ms, to_ms], ...], "audio_url": "..."}}
@@ -17,10 +17,12 @@ with len(ranges) == verses_count (validated against QuranData/chapters.json).
 
 import json
 import os
+import re
 import struct
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,13 +36,22 @@ QURAN_DOT_COM = {
 }
 DERIVED = {
     24: ("Ali Jaber", "Ali_Jaber_64kbps"),
-    52: ("Maher Al-Muaiqly", "MaherAlMuaiqly128kbps"),
 }
 
-# Full-surah recordings. mp3quran.net is used for Ali Jaber: 114 verified
-# MP3s at 160-320 kbps / 44.1 kHz, immutable CDN URLs, no query tokens.
-# EveryAyah's 64 kbps per-ayah cuts are used only to derive ayah boundaries.
-MP3QURAN = {24: "ali-jaber"}
+# Ali Jaber full-surah audio: archive.org item with 114 MP3s at 320 kbps /
+# 44.1 kHz. Its durations track the EveryAyah cuts much more closely than
+# the old mp3quran recording, so derived boundaries need only tiny rescaling.
+ALI_JABER_ARCHIVE = "002SAlBaqarah"
+ALI_JABER_PATTERN = r"^(\d{3})S_.*\.mp3$"
+
+# Maher Al-Muaiqly: quran-pro-content timings measured against the matching
+# archive.org item (114 MP3s at 64 kbps / 22.05 kHz). Each chapter's timings
+# include the basmala as index 0 except Al-Fatihah and At-Tawbah.
+MAHER_TIMINGS_URL = (
+    "https://raw.githubusercontent.com/adilbenmoussa/quran-pro-content/"
+    "main/timings/muaiqly-r1.json"
+)
+MAHER_ARCHIVE = "quranpro-maher-al-muaiqly"
 
 
 chapters = json.load(open(os.path.join(ROOT, "Resources", "QuranData", "chapters.json")))
@@ -148,12 +159,62 @@ def fetch_quran_dot_com(rid):
     return out
 
 
-def full_surah_url(rid, ch):
-    if rid in MP3QURAN:
-        return (
-            f"https://cdn.mp3quran.net/audio/{MP3QURAN[rid]}/r1/{ch:03d}.mp3"
-        )
-    return quran_com_audio_url(rid, ch)
+def archive_metadata(item):
+    status, _, body = http(f"https://archive.org/metadata/{item}", timeout=40)
+    if status != 200:
+        raise RuntimeError(f"archive metadata failed: {item}: HTTP {status}")
+    return json.loads(body)
+
+
+def archive_audio_files(item, pattern, require_length=True):
+    """Map chapter number -> archive.org audio file using a regex pattern."""
+    out = {}
+    for f in archive_metadata(item).get("files", []):
+        name = f.get("name", "")
+        match = re.match(pattern, name)
+        if not match:
+            continue
+        ch = int(match.group(1))
+        entry = {"name": name}
+        if require_length:
+            entry["length_ms"] = round(float(f["length"]) * 1000)
+        out[ch] = entry
+    missing = [ch for ch in range(1, 115) if ch not in out]
+    if missing:
+        raise RuntimeError(f"archive {item}: missing chapters {missing}")
+    return out
+
+
+def archive_audio_url(item, name):
+    return f"https://archive.org/download/{item}/{quote(name, safe='')}"
+
+
+def fetch_quran_pro(rid, label, files):
+    """Absolute ranges from quran-pro-content, stripping the basmala row."""
+    status, _, body = http(MAHER_TIMINGS_URL, timeout=40)
+    if status != 200:
+        raise RuntimeError(f"quran-pro timings failed: HTTP {status}")
+    payload = json.loads(body)
+    surahs = payload.get("surahs") or []
+    if len(surahs) != 114:
+        raise RuntimeError(f"quran-pro timings: {len(surahs)} surahs")
+
+    out = {}
+    for ch in range(1, 115):
+        entries = surahs[ch - 1]
+        if ch > 1 and entries and entries[0][0] == 0:
+            entries = entries[1:]
+        if len(entries) != verses[ch]:
+            raise RuntimeError(
+                f"{label} ch{ch}: {len(entries)} ranges != {verses[ch]} verses"
+            )
+        out[ch] = {
+            "ranges": [[int(e[1]), int(e[2])] for e in entries],
+            "audio_url": archive_audio_url(MAHER_ARCHIVE, files[ch]["name"]),
+            "format": "mp3",
+            "bitrate_kbps": 64,
+        }
+    return out
 
 
 def quran_com_audio_url(rid, ch):
@@ -211,18 +272,18 @@ def fetch_derived(rid, folder):
         break
     print(f"    CBR bitrate: {bitrate} kbps", flush=True)
 
-    audio_urls = {}
-
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for ch, url in pool.map(lambda ch: (ch, full_surah_url(rid, ch)), range(1, 115)):
-            audio_urls[ch] = url
+    if rid != 24:
+        raise RuntimeError(f"no derived source configured for reciter {rid}")
+    archive_files = archive_audio_files(ALI_JABER_ARCHIVE, ALI_JABER_PATTERN)
+    audio_urls = {
+        ch: archive_audio_url(ALI_JABER_ARCHIVE, archive_files[ch]["name"])
+        for ch in range(1, 115)
+    }
 
     def source_total_ms(ch):
         """Real per-surah duration and bitrate from the full-surah file."""
-        url = audio_urls[ch]
-        kbps = mp3_bitrate_kbps(url)
-        size = content_length(url)
-        return size * 8 / (kbps * 1000) * 1000, kbps
+        kbps = mp3_bitrate_kbps(audio_urls[ch])
+        return archive_files[ch]["length_ms"], kbps
 
     out = {}
     for ch in range(1, 115):
@@ -247,11 +308,12 @@ def fetch_derived(rid, folder):
                 end = start + 1
             ranges.append([start, end])
         assert len(ranges) == verses[ch], f"ch{ch}: {len(ranges)} != {verses[ch]}"
-        entry = {"ranges": ranges, "audio_url": audio_urls[ch]}
-        if rid in MP3QURAN:
-            entry["format"] = "mp3"
-            entry["bitrate_kbps"] = kbps
-        out[ch] = entry
+        out[ch] = {
+            "ranges": ranges,
+            "audio_url": audio_urls[ch],
+            "format": "mp3",
+            "bitrate_kbps": kbps,
+        }
     return out
 
 
@@ -293,6 +355,15 @@ def main():
         with open(os.path.join(TIMINGS, f"recitation-{rid}.json"), "w") as f:
             json.dump(data, f, separators=(",", ":"))
         print(f"  written recitation-{rid}.json", flush=True)
+
+    if not only or 52 in only:
+        print("[52] Maher Al-Muaiqly: quran-pro timings ...", flush=True)
+        files = archive_audio_files(MAHER_ARCHIVE, r"^(\d{3})\.mp3$", require_length=False)
+        data = fetch_quran_pro(52, "Maher Al-Muaiqly", files)
+        validate(52, data, "Maher Al-Muaiqly")
+        with open(os.path.join(TIMINGS, "recitation-52.json"), "w") as f:
+            json.dump(data, f, separators=(",", ":"))
+        print("  written recitation-52.json", flush=True)
 
     print("ALL DONE")
 

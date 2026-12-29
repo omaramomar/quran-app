@@ -2,8 +2,9 @@ import XCTest
 @testable import QuranCore
 
 /// Ali Jaber must resolve to real full-surah recordings, never to another
-/// reciter and never to a per-ayah collection. The URLs are checked against
-/// the source layout, not by reaching the network during tests.
+/// reciter and never to a per-ayah collection. The URLs point at the 320 kbps
+/// archive.org item whose durations match the timing source, and are checked
+/// against the source layout rather than by reaching the network during tests.
 final class AliJaberAudioTests: XCTestCase {
     private static var packageRoot: URL {
         URL(fileURLWithPath: #filePath)
@@ -24,20 +25,25 @@ final class AliJaberAudioTests: XCTestCase {
         XCTAssertEqual(try timings().count, 114)
     }
 
-    func testRecordingsAreFullSurahMP3FromTheVerifiedCDN() throws {
+    func testRecordingsAreFullSurahMP3FromTheHighQualityArchive() throws {
         let all = try timings()
-        for chapter in ["1", "2", "114"] {
+        let expected = [
+            "1": "https://archive.org/download/002SAlBaqarah/001S_AlFatihah.mp3",
+            "2": "https://archive.org/download/002SAlBaqarah/002S_AlBaqarah.mp3",
+            "3": "https://archive.org/download/002SAlBaqarah/003S_Al%27Imran.mp3",
+            "114": "https://archive.org/download/002SAlBaqarah/114S_AnNas.mp3",
+        ]
+        for (chapter, url) in expected {
             let entry = try XCTUnwrap(all[chapter], "surah \(chapter) missing")
-            XCTAssertEqual(
-                entry.audio_url,
-                String(
-                    format: "https://cdn.mp3quran.net/audio/ali-jaber/r1/%03d.mp3",
-                    Int(chapter) ?? 0
-                )
-            )
+            XCTAssertEqual(entry.audio_url, url)
             XCTAssertEqual(entry.format, "mp3")
-            XCTAssertNotNil(entry.bitrate_kbps)
-            XCTAssertGreaterThan(entry.bitrate_kbps ?? 0, 0)
+            XCTAssertEqual(entry.bitrate_kbps, 320)
+        }
+        for entry in all.values {
+            XCTAssertTrue(
+                entry.audio_url.hasPrefix("https://archive.org/download/002SAlBaqarah/")
+            )
+            XCTAssertEqual(entry.bitrate_kbps, 320)
         }
     }
 

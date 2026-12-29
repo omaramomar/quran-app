@@ -104,7 +104,7 @@ final class QuranBundleLoaderTests: XCTestCase {
         XCTAssertEqual(loader.chapters.count, 114)
         XCTAssertEqual(loader.chapters.first?.id, 1)
         XCTAssertEqual(loader.chapters.last?.id, 114)
-        XCTAssertEqual(loader.reciters.count, 11, "recitation 8 404s upstream")
+        XCTAssertEqual(loader.reciters.count, 8)
         XCTAssertNotNil(loader.surah(36))
         XCTAssertNil(loader.surah(0))
         XCTAssertNil(loader.surah(115))
@@ -180,18 +180,18 @@ final class QuranBundleLoaderTests: XCTestCase {
 
     func testDurationsAreDerivedFromRangesNotUpstreamDuration() throws {
         let loader = try makeLoader()
-        let durations = loader.durationsMsByChapter(reciter: 1)
+        let durations = loader.durationsMsByChapter(reciter: 97)
         XCTAssertEqual(durations.count, 114)
 
         for chapter in loader.chapters {
-            let timings = try XCTUnwrap(loader.timings(reciter: 1, chapter: chapter.id))
+            let timings = try XCTUnwrap(loader.timings(reciter: 97, chapter: chapter.id))
             XCTAssertEqual(durations[chapter.id], timings.durationMs)
             XCTAssertGreaterThan(durations[chapter.id] ?? 0, 0, "surah \(chapter.id)")
         }
 
         // The whole mushaf must be hours long, not seconds — a wrong unit
         // here would silently make every "Listed" threshold pass instantly.
-        let total = loader.totalDurationMs(reciter: 1)
+        let total = loader.totalDurationMs(reciter: 97)
         XCTAssertGreaterThan(total / 1000 / 3600, 10, "a full recitation is >10h")
         XCTAssertEqual(total, durations.values.reduce(0, +))
     }
