@@ -229,9 +229,14 @@ struct UnifiedControlPill: View {
     private func navigationItem(_ tab: AppEnvironment.Tab) -> some View {
         let isSelected = env.tab == tab
         return Button {
-            guard !isSelected else { return }
             Self.selectionFeedback.selectionChanged()
-            env.tab = tab
+            if isSelected {
+                // Tapping the destination we are already on returns its stack
+                // to the top instead of being a dead control.
+                env.requestPopToRoot(for: tab)
+            } else {
+                env.tab = tab
+            }
         } label: {
             Group {
                 Image(systemName: tab.systemImage)
@@ -247,6 +252,7 @@ struct UnifiedControlPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
+        .accessibilityHint(isSelected ? "Returns to the top" : "")
         .accessibilityAddTraits(isSelected ? .isSelected : AccessibilityTraits())
     }
 

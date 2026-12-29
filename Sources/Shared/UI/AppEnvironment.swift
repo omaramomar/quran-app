@@ -66,6 +66,10 @@ final class AppEnvironment: ObservableObject {
     }
 
     @Published var tab: Tab = .home
+    /// Bumped when the pill taps the already-selected tab. `ContentView`
+    /// observes its tab's counter and empties that tab's `NavigationPath`, so
+    /// a second tap on the current destination returns to its root.
+    @Published private(set) var tabPopRequests: [Tab: Int] = [:]
     @Published var cover: Cover?
     /// Shared chrome visibility: a double tap or a downward scroll hides the
     /// bottom bar and the top controls on every screen.
@@ -515,6 +519,12 @@ final class AppEnvironment: ObservableObject {
             $0.sleepMinutes = nil
             $0.sleepDeadline = nil
         }
+    }
+
+    /// Asks the given tab's stack to pop back to its root. Only the matching
+    /// stack reacts; other tabs keep the pages they already have.
+    func requestPopToRoot(for tab: Tab) {
+        tabPopRequests[tab, default: 0] += 1
     }
 
     /// Reading is a sheet *over* Now Playing, so arriving at Now Playing

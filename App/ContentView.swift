@@ -4,22 +4,29 @@ import UIKit
 
 /// Destinations reachable by pushing inside any tab's `NavigationStack`.
 ///
-/// There is deliberately no shared path binding: each tab owns its own stack,
-/// so a reciter opened from Home does not appear on top of Settings when the
-/// user switches tabs.
+/// `ContentView` keeps one path per tab, so a reciter opened from Home does
+/// not appear on top of Settings when the user switches tabs.
 enum Route: Hashable {
     case reciterDetail(Int)
     case allSurahs
     case activity
 }
 
-/// The four tabs plus the unified control pill (spec §4, §8).
+/// The six destinations plus the unified control pill (spec §4, §8).
 ///
 /// The system tab bar is hidden and its destinations are drawn inside
 /// `UnifiedControlPill` instead. That is the whole point of this screen: the
-/// player and the navigation are one surface, not a bar above a bar. `TabView`
-/// itself stays, because swapping it for a hand-rolled switcher would throw
-/// away the per-tab `NavigationStack` state the app already relies on.
+/// player and the navigation are one surface, not a bar above a bar.
+///
+/// `TabView` holds only the first five destinations. A sixth child pushes
+/// UIKit past its five-tab limit, which secretly wraps the last two tabs in a
+/// "More" navigation controller even with the tab bar hidden — leaving a
+/// stray More menu behind a left-edge swipe. Settings therefore lives beside
+/// the `TabView` in the same stack and swaps in when it is selected, so every
+/// tab still keeps its own `NavigationStack` state.
+///
+/// Each stack's path is bound to `paths` so a second tap on the destination
+/// the pill already shows can pop that stack back to its root.
 ///
 /// The pill is attached as a `safeAreaInset` on each stack rather than
 /// overlaid: that one call both floats it above the home indicator and insets
@@ -33,6 +40,18 @@ enum Route: Hashable {
 /// `AppEnvironment`, so opening and closing never touches the audio.
 struct ContentView: View {
     @ObservedObject var env: AppEnvironment
+
+    /// One navigation path per tab, so tapping the pill's current tab can
+    /// empty that stack without touching any other. Lives here rather than in
+    /// `tabRoot` because Settings sits outside `TabView` and still needs the
+    /// same pop-to-root behaviour.
+    @State private var paths: [AppEnvironment.Tab: NavigationPath] = [:]
+    /// The last tab hosted inside `TabView`. While Settings is showing, the
+    /// hidden tab view keeps selecting this one so its state stays intact.
+    @State private var lastListedTab: AppEnvironment.Tab = .home
+    /// Settings joins the hierarchy only once visited, then stays mounted so
+    /// a pushed page survives switching away and back.
+    @State private var settingsVisited = false
 
     /// The pill thumbnail's frame in window coordinates, republished by the
     /// pill whenever its layout changes. This is where the portrait starts.
@@ -71,22 +90,17 @@ struct ContentView: View {
     private static let fadeDuration: TimeInterval = 0.2
 
     var body: some View {
-        TabView(selection: $env.tab) {
-            tabRoot(.home, hidesBottomBar: env.chromeHidden || env.pillHidden) { HomeView(env: env) }
-            tabRoot(.reciters, hidesBottomBar: env.chromeHidden || env.pillHidden) { RecitersView(env: env) }
-            // The Mushaf always opens at the first surah in the canonical data.
-            // A saved reading position is still recorded, but reopening the app
-            // must never look as though the Quran begins at Al-Baqarah.
-            tabRoot(.mushaf, hidesBottomBar: env.chromeHidden || env.pillHidden) {
-                MushafReaderView(
-                    env: env,
-                    chapter: env.loader.chapters.first?.id ?? 1,
-                    chromeHidden: $env.chromeHidden
-                )
+        ZStack {
+            tabView
+                .opacity(env.tab == .settings ? 0 : 1)
+                .allowsHitTesting(env.tab != .settings)
+                .accessibilityHidden(env.tab == .settings)
+            if settingsVisited || env.tab == .settings {
+                settingsTab
+                    .opacity(env.tab == .settings ? 1 : 0)
+                    .allowsHitTesting(env.tab == .settings)
+                    .accessibilityHidden(env.tab != .settings)
             }
-            tabRoot(.podcasts, hidesBottomBar: env.chromeHidden || env.pillHidden) { PodcastListView(env: env) }
-            tabRoot(.quiz, hidesBottomBar: env.chromeHidden || env.pillHidden) { AyahQuizView(env: env) }
-            tabRoot(.settings, hidesBottomBar: env.chromeHidden || env.pillHidden) { SettingsView(env: env) }
         }
         .tint(Theme.accent)
         .task { @MainActor [weak env] in
@@ -110,6 +124,73 @@ struct ContentView: View {
                 dismissNowPlaying()
             }
         }
+        .onChange(of: env.tab) { _, tab in
+            if tab == .settings {
+                settingsVisited = true
+            } else {
+                lastListedTab = tab
+            }
+        }
+        .onAppear {
+            if env.tab == .settings {
+                settingsVisited = true
+            } else {
+                lastListedTab = env.tab
+            }
+        }
+    }
+
+    // MARK: - Tab host
+
+    /// Exactly five children: the system's five-tab limit stays in force, so
+    /// no hidden "More" navigation controller is ever created.
+    private var tabView: some View {
+        TabView(selection: tabViewSelection) {
+            listedTab(.home) { HomeView(env: env) }
+            listedTab(.reciters) { RecitersView(env: env) }
+            // The Mushaf always opens at the first surah in the canonical data.
+            // A saved reading position is still recorded, but reopening the app
+            // must never look as though the Quran begins at Al-Baqarah.
+            listedTab(.mushaf) {
+                MushafReaderView(
+                    env: env,
+                    chapter: env.loader.chapters.first?.id ?? 1,
+                    chromeHidden: $env.chromeHidden
+                )
+            }
+            listedTab(.podcasts) { PodcastListView(env: env) }
+            listedTab(.quiz) { AyahQuizView(env: env) }
+        }
+    }
+
+    /// Settings is hosted beside the `TabView`, not inside it, because a
+    /// sixth child makes UIKit add its "More" menu to the last two tabs.
+    private var settingsTab: some View {
+        tabRoot(.settings, hidesBottomBar: env.chromeHidden || env.pillHidden) {
+            SettingsView(env: env)
+        }
+    }
+
+    /// `TabView` must always point at one of its own five tags. While Settings
+    /// is showing, that is the last listed tab; its view stays mounted behind
+    /// the settings layer and keeps its scroll and navigation state.
+    private var tabViewSelection: Binding<AppEnvironment.Tab> {
+        Binding(
+            get: { env.tab == .settings ? lastListedTab : env.tab },
+            set: { next in
+                lastListedTab = next
+                env.tab = next
+            }
+        )
+    }
+
+    private func listedTab<Root: View>(
+        _ tab: AppEnvironment.Tab,
+        @ViewBuilder root: () -> Root
+    ) -> some View {
+        tabRoot(tab, hidesBottomBar: env.chromeHidden || env.pillHidden, root: root)
+            .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+            .tag(tab)
     }
 
     // MARK: - Now Playing presentation
@@ -336,7 +417,7 @@ struct ContentView: View {
         hidesBottomBar: Bool = false,
         @ViewBuilder root: () -> Root
     ) -> some View {
-        NavigationStack {
+        NavigationStack(path: pathBinding(tab)) {
             root()
                 // The custom chevron on ReciterDetail hides the bar, which
                 // otherwise switches the system's swipe-back gesture off.
@@ -355,19 +436,23 @@ struct ContentView: View {
                     .background(EdgeSwipeBackAnchor())
                 }
         }
+        // A second tap on the pill's current destination empties this stack's
+        // path, which is what pops it back to its root.
+        .onChange(of: env.tabPopRequests[tab] ?? 0) { _, _ in
+            guard !(paths[tab]?.isEmpty ?? true) else { return }
+            paths[tab] = NavigationPath()
+        }
         // Applies to the whole stack, not just its root, so a pushed detail
         // screen cannot bring the system bar back underneath the pill.
         .toolbar(.hidden, for: .tabBar)
-        // Kept even though the bar is hidden: `TabView` needs the item to
-        // associate a page with its tag, and the accessibility tree still
-        // gets the page's own name from the pill.
-        .tabItem { Label(tab.title, systemImage: tab.systemImage) }
-        .tag(tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !hidesBottomBar {
                 UnifiedControlPill(
                     env: env,
                     onThumbnailFrameChange: { frame in
+                        // Hidden layers stay laid out; only the visible tab
+                        // gets to describe where Now Playing grows from.
+                        guard env.tab == tab else { return }
                         nowPlayingSource = frame
                     }
                 )
@@ -377,5 +462,12 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.45), value: hidesBottomBar)
+    }
+
+    private func pathBinding(_ tab: AppEnvironment.Tab) -> Binding<NavigationPath> {
+        Binding(
+            get: { paths[tab] ?? NavigationPath() },
+            set: { paths[tab] = $0 }
+        )
     }
 }

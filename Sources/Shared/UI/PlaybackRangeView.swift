@@ -4,15 +4,18 @@ import SwiftUI
 /// Home's "Playback Settings": scroll-wheel pickers for the starting verse,
 /// ending verse and repetition count, plus a short reciter menu.
 ///
-/// The values live on `AppEnvironment` so the main transport's Play button
-/// (pill, Now Playing, lock screen) starts the configured range; there is no
-/// separate Play range row. Picker sheets apply their selection live — swipe
-/// the sheet down when finished. The engine walks across surahs and stops
-/// after the requested number of full passes through the range.
+/// The values live on `AppEnvironment`; there is no separate Play range row.
+/// Picker sheets apply their selection live and start the configured range as
+/// soon as the sheet is dismissed, and picking a reciter starts it at once.
+/// The engine walks across surahs and stops after the requested number of full
+/// passes through the range.
 struct PlaybackRangeView: View {
     @ObservedObject var env: AppEnvironment
 
     @State private var sheet: Sheet?
+    /// The settings as they were when the active sheet opened, so dismissal
+    /// can tell a real selection from a sheet the user opened and closed.
+    @State private var rangeBeforeSheet: AppEnvironment.RangeSettings?
 
     private enum Sheet: Int, Identifiable {
         case start, end, repetitions
@@ -34,15 +37,15 @@ struct PlaybackRangeView: View {
             field(
                 label: "Starting Verse",
                 value: "\(surahName(config.startChapter)) - \(config.startChapter):\(config.startAyah)"
-            ) { sheet = .start }
+            ) { openSheet(.start) }
             field(
                 label: "Ending Verse",
                 value: "\(surahName(config.endChapter)) - \(config.endChapter):\(config.endAyah)"
-            ) { sheet = .end }
+            ) { openSheet(.end) }
             field(
                 label: "Repetitions",
                 value: "\(config.repetitions) \(config.repetitions == 1 ? "time" : "times")"
-            ) { sheet = .repetitions }
+            ) { openSheet(.repetitions) }
 
             Text("Reciter")
                 .font(Theme.homePrimary)
@@ -51,13 +54,26 @@ struct PlaybackRangeView: View {
 
             reciterMenu
         }
-        .sheet(item: $sheet) { active in
+        .sheet(item: $sheet, onDismiss: sheetDismissed) { active in
             sheetContent(active)
                 .background(Theme.bgPrimary.ignoresSafeArea())
                 .presentationBackground(Theme.bgPrimary)
                 .presentationDetents([.height(320)])
                 .presentationDragIndicator(.visible)
         }
+    }
+
+    private func openSheet(_ next: Sheet) {
+        rangeBeforeSheet = env.rangeSettings
+        sheet = next
+    }
+
+    /// A picker sheet is the selection gesture: closing it after changing the
+    /// range starts that range immediately, with no separate play press.
+    private func sheetDismissed() {
+        defer { rangeBeforeSheet = nil }
+        guard let before = rangeBeforeSheet, before != env.rangeSettings else { return }
+        env.playArmedRange()
     }
 
     private func surahName(_ chapter: Int) -> String {
@@ -142,7 +158,7 @@ struct PlaybackRangeView: View {
         Menu {
             ForEach(playableReciters, id: \.id) { option in
                 Button {
-                    env.updateRange { $0.reciterID = option.id }
+                    selectReciter(option.id)
                 } label: {
                     if option.id == config.reciterID {
                         Label(option.displayName, systemImage: "checkmark")
@@ -158,6 +174,15 @@ struct PlaybackRangeView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// Picking a reciter finishes the selection just like closing a picker
+    /// sheet, so the configured range starts with that reciter right away.
+    private func selectReciter(_ id: Int) {
+        let before = env.rangeSettings
+        env.updateRange { $0.reciterID = id }
+        guard env.rangeSettings != before else { return }
+        env.playArmedRange()
     }
 
     /// Only reciters with bundled timing maps can honour an exact ayah range.
